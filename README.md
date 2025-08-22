@@ -1,10 +1,10 @@
-# GNSS定位数据采集软件
+# GNSS 定位数据采集软件
 
-GNSS定位数据采集软件是一个用于采集和处理GNSS（全球导航卫星系统）定位数据的Python应用程序。
+GNSS 定位数据采集软件是一个用于采集和处理 GNSS（全球导航卫星系统）定位数据的 Python 应用程序。
 
 ## 功能特性
 
-- GNSS数据实时采集
+- GNSS 数据实时采集
 - 数据解析和处理
 - 图形用户界面
 - 报告生成
@@ -33,12 +33,14 @@ GNSS定位数据采集软件是一个用于采集和处理GNSS（全球导航卫
 ## 安装和使用
 
 1. 克隆项目
+
 ```bash
 git clone <repository-url>
 cd SixentsTestTools_v1
 ```
 
 2. 激活虚拟环境
+
 ```bash
 # Windows PowerShell
 venv/Scripts/Activate.ps1
@@ -48,11 +50,13 @@ venv/Scripts/activate.bat
 ```
 
 3. 安装依赖
+
 ```bash
 pip install -r requirements.txt
 ```
 
 4. 运行程序
+
 ```bash
 python main.py
 ```
