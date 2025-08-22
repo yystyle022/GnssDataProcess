@@ -1,0 +1,58 @@
+server_name:
+  sixents_test: 六分测试
+  sixents_prod: 六分生产
+  sixents_uat: 六分UAT
+  sixents_ite: 六分ITE
+  qianxun: 千寻
+  yidong: 中移
+  huace: 华测
+
+server:
+  - vrs.sixents.com
+  - test1-vrs.sixents.com
+  - 81.70.116.28
+  - rtk.ntrip.qxwz.com
+  - sdk.pnt.10086.cn
+  - rtk.huacenav.com
+  -
+mountpoint:
+  - RTCM32_GRECJ2
+  - RTCM32_GRC4
+  - RTCM32_GNSS
+  - RTCM32_GREC
+  - RTCM32_GNSS2
+  - RTCM32_GNSS3
+  - RTCM32_GNSS4
+  - RTCM32_GRECJ
+  - RTCM32_GRECJ2
+  - RTCM32_GRECJ3
+  - RTCM30_GR
+  - RTCM33_BDS
+  - RTCM32_GRECJ_S1
+  - RTCM32_GRECJ_RTD_15
+  - ORION_SL3_GRECJ
+  - ORION_SL2_GRECJ
+  - ORION_SL1_GRECJ
+server_port:
+  - 8001
+  - 8002
+  - 8003
+  - 8004
+  - 8005
+  - 8006
+  - 8007
+  - 8008
+
+device_name:
+  - F9P
+  - F9K
+  - UB982
+  - LG69T
+  - Novatel
+  - C385
+
+baudrate:
+  - 460800
+  - 921600
+  - 3000000
+maxprocess: 16

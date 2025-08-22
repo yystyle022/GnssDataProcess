@@ -1,0 +1,14 @@
+alarm: false
+fix_location: true
+fix_location_seconds: 9
+location: true
+location_seconds: 8
+server_connect: false
+server_data: true
+server_data_age: true
+server_data_age_seconds: 5
+server_data_seconds: 6
+transfer_data: true
+transfer_data_seconds: 7
+voice: false
+voice_template: 【异常提醒】{{msg}}异常，请停车检查

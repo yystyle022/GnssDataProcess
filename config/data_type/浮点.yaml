@@ -1,0 +1,23 @@
+1:
+  name: date
+  type: string
+  format: "yyyy-MM-dd"
+  description: "日期"
+2:
+  name: time
+  type: string
+  format: "HH:mm:ss"
+  description: "时间"
+3:
+  name: datetime
+  type: string
+  format: "yyyy-MM-dd HH:mm:ss"
+  description: "日期时间"
+4:
+  name: datetime
+  type: string
+  format: "yyyy-MM-dd HH:mm:ss.SSS"
+  description: "日期时间"
+5:
+  name: datetime
+  type: string
