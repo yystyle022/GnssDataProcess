@@ -1158,6 +1158,84 @@ class AnalysisReport(QObject):
                             result["same_hfloat_precision_rms"] = str(
                                 round(math.sqrt(fsd.pow(2).mean()), 3)
                             )
+
+                            # 新增浮点解精度计算：速度、航向、横向、纵向、俯仰、横滚
+                            
+                            # 速度浮点解精度
+                            if "vel" in float_join_df.columns:
+                                speed_err = float_join_df["vel"].abs()
+                                result["speed_float_precision0"] = round(speed_err[int(speed_err.shape[0] * 0.50)], 3)
+                                result["speed_float_precision1"] = round(speed_err[int(speed_err.shape[0] * 0.68)], 3)
+                                result["speed_float_precision2"] = round(speed_err[int(speed_err.shape[0] * 0.95)], 3)
+                                result["speed_float_precision3"] = round(speed_err[int(speed_err.shape[0] * 0.99)], 3)
+                                result["speed_float_precision_rms"] = str(round(math.sqrt(speed_err.pow(2).mean()), 3))
+                            else:
+                                result["speed_float_precision0"] = "-"
+                                result["speed_float_precision1"] = "-"
+                                result["speed_float_precision2"] = "-"
+                                result["speed_float_precision3"] = "-"
+                                result["speed_float_precision_rms"] = "-"
+
+                            # 航向浮点解精度
+                            if "yaw" in float_join_df.columns and "yaw_right" in float_join_df.columns:
+                                heading_err = (float_join_df["yaw"] - float_join_df["yaw_right"]).abs()
+                                result["heading_float_precision0"] = round(heading_err[int(heading_err.shape[0] * 0.50)], 3)
+                                result["heading_float_precision1"] = round(heading_err[int(heading_err.shape[0] * 0.68)], 3)
+                                result["heading_float_precision2"] = round(heading_err[int(heading_err.shape[0] * 0.95)], 3)
+                                result["heading_float_precision3"] = round(heading_err[int(heading_err.shape[0] * 0.99)], 3)
+                                result["heading_float_precision_rms"] = str(round(math.sqrt(heading_err.pow(2).mean()), 3))
+                            else:
+                                result["heading_float_precision0"] = "-"
+                                result["heading_float_precision1"] = "-"
+                                result["heading_float_precision2"] = "-"
+                                result["heading_float_precision3"] = "-"
+                                result["heading_float_precision_rms"] = "-"
+
+                            # 横向浮点解精度（ENU坐标系中的E方向）
+                            lateral_err = fjd["column_0"].abs()  # E方向误差
+                            result["lateral_float_precision0"] = round(lateral_err[int(lateral_err.shape[0] * 0.50)], 3)
+                            result["lateral_float_precision1"] = round(lateral_err[int(lateral_err.shape[0] * 0.68)], 3)
+                            result["lateral_float_precision2"] = round(lateral_err[int(lateral_err.shape[0] * 0.95)], 3)
+                            result["lateral_float_precision3"] = round(lateral_err[int(lateral_err.shape[0] * 0.99)], 3)
+                            result["lateral_float_precision_rms"] = str(round(math.sqrt(lateral_err.pow(2).mean()), 3))
+
+                            # 纵向浮点解精度（ENU坐标系中的N方向）
+                            longitudinal_err = fjd["column_1"].abs()  # N方向误差
+                            result["longitudinal_float_precision0"] = round(longitudinal_err[int(longitudinal_err.shape[0] * 0.50)], 3)
+                            result["longitudinal_float_precision1"] = round(longitudinal_err[int(longitudinal_err.shape[0] * 0.68)], 3)
+                            result["longitudinal_float_precision2"] = round(longitudinal_err[int(longitudinal_err.shape[0] * 0.95)], 3)
+                            result["longitudinal_float_precision3"] = round(longitudinal_err[int(longitudinal_err.shape[0] * 0.99)], 3)
+                            result["longitudinal_float_precision_rms"] = str(round(math.sqrt(longitudinal_err.pow(2).mean()), 3))
+
+                            # 俯仰浮点解精度
+                            if "pitch" in float_join_df.columns and "pitch_right" in float_join_df.columns:
+                                pitch_err = (float_join_df["pitch"] - float_join_df["pitch_right"]).abs()
+                                result["pitch_float_precision0"] = round(pitch_err[int(pitch_err.shape[0] * 0.50)], 3)
+                                result["pitch_float_precision1"] = round(pitch_err[int(pitch_err.shape[0] * 0.68)], 3)
+                                result["pitch_float_precision2"] = round(pitch_err[int(pitch_err.shape[0] * 0.95)], 3)
+                                result["pitch_float_precision3"] = round(pitch_err[int(pitch_err.shape[0] * 0.99)], 3)
+                                result["pitch_float_precision_rms"] = str(round(math.sqrt(pitch_err.pow(2).mean()), 3))
+                            else:
+                                result["pitch_float_precision0"] = "-"
+                                result["pitch_float_precision1"] = "-"
+                                result["pitch_float_precision2"] = "-"
+                                result["pitch_float_precision3"] = "-"
+                                result["pitch_float_precision_rms"] = "-"
+
+                            # 横滚浮点解精度
+                            if "roll" in float_join_df.columns and "roll_right" in float_join_df.columns:
+                                roll_err = (float_join_df["roll"] - float_join_df["roll_right"]).abs()
+                                result["roll_float_precision0"] = round(roll_err[int(roll_err.shape[0] * 0.50)], 3)
+                                result["roll_float_precision1"] = round(roll_err[int(roll_err.shape[0] * 0.68)], 3)
+                                result["roll_float_precision2"] = round(roll_err[int(roll_err.shape[0] * 0.95)], 3)
+                                result["roll_float_precision3"] = round(roll_err[int(roll_err.shape[0] * 0.99)], 3)
+                                result["roll_float_precision_rms"] = str(round(math.sqrt(roll_err.pow(2).mean()), 3))
+                            else:
+                                result["roll_float_precision0"] = "-"
+                                result["roll_float_precision1"] = "-"
+                                result["roll_float_precision2"] = "-"
+                                result["roll_float_precision3"] = "-"
+                                result["roll_float_precision_rms"] = "-"
                         else:
                             # 浮点解为空时的默认值
                             result["float_same_time_col_numbers"] = "-"
@@ -1173,6 +1251,37 @@ class AnalysisReport(QObject):
                             result["same_hfloat_precision2"] = "-"
                             result["same_hfloat_precision3"] = "-"
                             result["same_hfloat_precision_rms"] = "-"
+                            # 新增字段的默认值
+                            result["speed_float_precision0"] = "-"
+                            result["speed_float_precision1"] = "-"
+                            result["speed_float_precision2"] = "-"
+                            result["speed_float_precision3"] = "-"
+                            result["speed_float_precision_rms"] = "-"
+                            result["heading_float_precision0"] = "-"
+                            result["heading_float_precision1"] = "-"
+                            result["heading_float_precision2"] = "-"
+                            result["heading_float_precision3"] = "-"
+                            result["heading_float_precision_rms"] = "-"
+                            result["lateral_float_precision0"] = "-"
+                            result["lateral_float_precision1"] = "-"
+                            result["lateral_float_precision2"] = "-"
+                            result["lateral_float_precision3"] = "-"
+                            result["lateral_float_precision_rms"] = "-"
+                            result["longitudinal_float_precision0"] = "-"
+                            result["longitudinal_float_precision1"] = "-"
+                            result["longitudinal_float_precision2"] = "-"
+                            result["longitudinal_float_precision3"] = "-"
+                            result["longitudinal_float_precision_rms"] = "-"
+                            result["pitch_float_precision0"] = "-"
+                            result["pitch_float_precision1"] = "-"
+                            result["pitch_float_precision2"] = "-"
+                            result["pitch_float_precision3"] = "-"
+                            result["pitch_float_precision_rms"] = "-"
+                            result["roll_float_precision0"] = "-"
+                            result["roll_float_precision1"] = "-"
+                            result["roll_float_precision2"] = "-"
+                            result["roll_float_precision3"] = "-"
+                            result["roll_float_precision_rms"] = "-"
                     else:
                         # 时间范围内无浮点解数据时的默认值
                         result["float_same_time_col_numbers"] = "-"
@@ -1188,6 +1297,37 @@ class AnalysisReport(QObject):
                         result["same_hfloat_precision2"] = "-"
                         result["same_hfloat_precision3"] = "-"
                         result["same_hfloat_precision_rms"] = "-"
+                        # 新增字段的默认值
+                        result["speed_float_precision0"] = "-"
+                        result["speed_float_precision1"] = "-"
+                        result["speed_float_precision2"] = "-"
+                        result["speed_float_precision3"] = "-"
+                        result["speed_float_precision_rms"] = "-"
+                        result["heading_float_precision0"] = "-"
+                        result["heading_float_precision1"] = "-"
+                        result["heading_float_precision2"] = "-"
+                        result["heading_float_precision3"] = "-"
+                        result["heading_float_precision_rms"] = "-"
+                        result["lateral_float_precision0"] = "-"
+                        result["lateral_float_precision1"] = "-"
+                        result["lateral_float_precision2"] = "-"
+                        result["lateral_float_precision3"] = "-"
+                        result["lateral_float_precision_rms"] = "-"
+                        result["longitudinal_float_precision0"] = "-"
+                        result["longitudinal_float_precision1"] = "-"
+                        result["longitudinal_float_precision2"] = "-"
+                        result["longitudinal_float_precision3"] = "-"
+                        result["longitudinal_float_precision_rms"] = "-"
+                        result["pitch_float_precision0"] = "-"
+                        result["pitch_float_precision1"] = "-"
+                        result["pitch_float_precision2"] = "-"
+                        result["pitch_float_precision3"] = "-"
+                        result["pitch_float_precision_rms"] = "-"
+                        result["roll_float_precision0"] = "-"
+                        result["roll_float_precision1"] = "-"
+                        result["roll_float_precision2"] = "-"
+                        result["roll_float_precision3"] = "-"
+                        result["roll_float_precision_rms"] = "-"
                 else:
                     # 无浮点解时间点时的默认值
                     result["float_same_time_col_numbers"] = "-"
@@ -1198,6 +1338,42 @@ class AnalysisReport(QObject):
                     result["same_vfloat_precision2"] = "-"
                     result["same_vfloat_precision3"] = "-"
                     result["same_vfloat_precision_rms"] = "-"
+                    result["same_hfloat_precision0"] = "-"
+                    result["same_hfloat_precision1"] = "-"
+                    result["same_hfloat_precision2"] = "-"
+                    result["same_hfloat_precision3"] = "-"
+                    result["same_hfloat_precision_rms"] = "-"
+                    # 新增字段的默认值
+                    result["speed_float_precision0"] = "-"
+                    result["speed_float_precision1"] = "-"
+                    result["speed_float_precision2"] = "-"
+                    result["speed_float_precision3"] = "-"
+                    result["speed_float_precision_rms"] = "-"
+                    result["heading_float_precision0"] = "-"
+                    result["heading_float_precision1"] = "-"
+                    result["heading_float_precision2"] = "-"
+                    result["heading_float_precision3"] = "-"
+                    result["heading_float_precision_rms"] = "-"
+                    result["lateral_float_precision0"] = "-"
+                    result["lateral_float_precision1"] = "-"
+                    result["lateral_float_precision2"] = "-"
+                    result["lateral_float_precision3"] = "-"
+                    result["lateral_float_precision_rms"] = "-"
+                    result["longitudinal_float_precision0"] = "-"
+                    result["longitudinal_float_precision1"] = "-"
+                    result["longitudinal_float_precision2"] = "-"
+                    result["longitudinal_float_precision3"] = "-"
+                    result["longitudinal_float_precision_rms"] = "-"
+                    result["pitch_float_precision0"] = "-"
+                    result["pitch_float_precision1"] = "-"
+                    result["pitch_float_precision2"] = "-"
+                    result["pitch_float_precision3"] = "-"
+                    result["pitch_float_precision_rms"] = "-"
+                    result["roll_float_precision0"] = "-"
+                    result["roll_float_precision1"] = "-"
+                    result["roll_float_precision2"] = "-"
+                    result["roll_float_precision3"] = "-"
+                    result["roll_float_precision_rms"] = "-"
                     result["same_hfloat_precision0"] = "-"
                     result["same_hfloat_precision1"] = "-"
                     result["same_hfloat_precision2"] = "-"
@@ -6719,7 +6895,18 @@ class AnalysisReport(QObject):
 
     def float_precision_mode(self, datas, wb):
         """
-        浮点精度模式 - 专门统计浮点解精度（类似模式四格式）
+        浮点精度模式 - 专门统计浮点解精度（11个表格）
+        表1: 基本信息和浮点率
+        表2: 水平浮点解精度
+        表3: 高程浮点解精度  
+        表4: 速度浮点解精度
+        表5: 航向浮点解精度
+        表6: 横向浮点解精度
+        表7: 纵向浮点解精度
+        表8: 俯仰浮点解精度
+        表9: 横滚浮点解精度
+        表10: 水平相同历元浮点解精度
+        表11: 高程相同历元浮点解精度
         @param datas:
         @param wb:
         @return:
@@ -6736,465 +6923,211 @@ class AnalysisReport(QObject):
         )  # 蓝色背景，与模式四保持一致
         sheet = wb.create_sheet(title="浮点解精度统计")
 
-        # 表1>>>表头 - 基本信息和浮点率
+        # 通用的表头创建函数
+        def create_table_header(start_row, title, precision_columns=5):
+            """创建表格头部"""
+            col = 1
+            headers = [
+                "路线",
+                "日期", 
+                "开始时间(UTC)",
+                "结束时间(UTC)",
+                "服务",
+                "测试设备",
+                "挂载点",
+            ]
+            for header in headers:
+                c = sheet.cell(start_row, col, header)
+                c.fill = fill
+                c.alignment = center_alignment
+                c.border = thin_border
+                c.font = equal_spacing_font
+                sheet.merge_cells(
+                    start_row=start_row, start_column=col, end_row=start_row + 1, end_column=col
+                )
+                col += 1
+
+            # 如果有精度列，创建合并的标题
+            if precision_columns > 0:
+                # 先设置边框，再合并单元格
+                for row in range(start_row, start_row + 1):
+                    for col_index in range(col, col + precision_columns):
+                        sheet.cell(row, col_index).border = thin_border
+                c = sheet.cell(start_row, col, title)
+                sheet.merge_cells(
+                    start_row=start_row, start_column=col, end_row=start_row, end_column=col + precision_columns - 1
+                )
+                c.fill = fill
+                c.alignment = center_alignment
+                c.font = equal_spacing_font
+
+                # 第二行子标题
+                col = 8  # 重置列位置到第8列
+                start_row += 1
+                if precision_columns == 5:  # 标准精度列
+                    precision_headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
+                elif precision_columns == 6:  # 包含历元数的精度列
+                    precision_headers = ["历元数", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
+                elif precision_columns == 2:  # 错误率列
+                    precision_headers = ["水平错误率", "高程错误率"]
+                elif precision_columns == 1:  # 单个值
+                    precision_headers = [title.split("(")[0]]  # 去掉单位部分
+                
+                for header in precision_headers:
+                    c = sheet.cell(start_row, col, header)
+                    c.fill = fill
+                    c.alignment = center_alignment
+                    c.border = thin_border
+                    c.font = equal_spacing_font
+                    col += 1
+            
+            return start_row + 1
+
+        # 通用的数据填充函数
+        def fill_table_data(start_row, data_fields):
+            """填充表格数据"""
+            tr = start_row
+            for colori, return_results in enumerate(datas):
+                fname, data, df_list = return_results.values()
+                fileds = spl1.match(os.path.split(fname)[-1])
+                if fileds is None:
+                    enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
+                    enri = (
+                        enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                    )
+                    device_match = re.search(
+                        device_pattern, os.path.split(fname)[-1], re.IGNORECASE
+                    )
+                    device = device_match.group()[1:-1] if device_match else ""
+                    mountp_match = re.search(
+                        mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
+                    )
+                    mountp = (
+                        mountp_match.group(1) + mountp_match.group(2)
+                        if mountp_match
+                        else ""
+                    )
+                else:
+                    dic = fileds.groupdict()
+                    enri = dic.get("enri", "")
+                    mountp = dic.get("mountp", "")
+                    device = dic.get("device", "")
+
+                # 查找关键字并设置 xfill
+                xfill = next(
+                    (color_mapping[key] for key in color_mapping if key in enri), colors[4]
+                )
+                
+                # 设置时间信息
+                self.result_date = datetime.datetime.strptime(
+                    data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
+                ).date()
+                self.result_start_time = datetime.datetime.strptime(
+                    data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
+                ).time()
+                self.result_end_time = datetime.datetime.strptime(
+                    data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f"
+                ).time()
+
+                # 构建数据行
+                headers = [
+                    data.get("route"),
+                    self.result_date,
+                    self.result_start_time,
+                    self.result_end_time,
+                    enri,
+                    device,
+                    mountp,
+                ]
+                
+                # 添加数据字段
+                for field in data_fields:
+                    headers.append(data.get(field))
+                
+                for index in range(len(headers)):
+                    c = sheet.cell(start_row, index + 1, headers[index])
+                    if index >= 4:  # 从第5列开始设置颜色，前四列保持无色
+                        c.fill = xfill
+                    c.alignment = center_alignment
+                    c.border = thin_border
+                    c.font = spacing_font
+                    
+                    # 如果是错误率列且值大于10%，使用红色字体
+                    if index >= 7 and headers[index] != "-":
+                        try:
+                            if float(headers[index]) > 10:
+                                c.font = red_spacing_font
+                        except:
+                            pass
+                start_row += 1
+            
+            # 合并单元格
+            for xi in range(1, 5):
+                try:
+                    sheet.merge_cells(
+                        start_row=tr, start_column=xi, end_row=start_row - 1, end_column=xi
+                    )
+                except:
+                    pass
+            
+            return start_row
+
+        # 创建11个表格
         srow = 1
-        col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-            "浮点率(%)",
-        ]
-        for header in headers:
-            c = sheet.cell(srow, col, header)
-            c.fill = fill
-            c.alignment = center_alignment
-            c.border = thin_border
-            c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
-            col += 1
-
-        # 表1>>>数据
-        srow += 2
-        tr = srow
-        for colori, return_results in enumerate(datas):
-            fname, data, df_list = return_results.values()
-            fileds = spl1.match(os.path.split(fname)[-1])
-            if fileds is None:
-                enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
-            else:
-                dic = fileds.groupdict()
-                enri = dic.get("enri", "")
-                mountp = dic.get("mountp", "")
-                device = dic.get("device", "")
-
-            # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
-            
-            self.result_date = datetime.datetime.strptime(
-                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).date()
-            self.result_start_time = datetime.datetime.strptime(
-                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).time()
-            self.result_end_time = datetime.datetime.strptime(
-                data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).time()
-
-            # 获取各个表格的值
-            headers = [
-                data.get("route"),
-                self.result_date,
-                self.result_start_time,
-                self.result_end_time,
-                enri,
-                device,
-                mountp,
-                data.get("float_rate"),
-            ]
-            for index in range(len(headers)):
-                c = sheet.cell(srow, index + 1, headers[index])
-                if index >= 4:  # 从第5列开始设置颜色，前四列保持无色
-                    c.fill = xfill
-                c.alignment = center_alignment
-                c.border = thin_border
-                c.font = spacing_font
-            srow += 1
         
-        # 合并单元格
-        for xi in range(1, 5):
-            try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
-            except:
-                pass
-
-        # 表2>>>表头 - 相同历元浮点解水平精度
-        srow += 1
-        col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
-        for header in headers:
-            c = sheet.cell(srow, col, header)
-            c.fill = fill
-            c.alignment = center_alignment
-            c.border = thin_border
-            c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
-            col += 1
-
-        # 先设置边框，再合并单元格
-        for row in range(srow, srow + 1):
-            for col_index in range(col, col + 5):
-                sheet.cell(row, col_index).border = thin_border
-        c = sheet.cell(srow, col, "相同历元浮点解水平精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 5
-        )
-        c.fill = fill
-        c.alignment = center_alignment
-        c.font = equal_spacing_font
-
-        col -= 6  # 重置列位置
-        srow += 1
-
-        headers = [
-            "历元数",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
-        for header in headers:
-            c = sheet.cell(srow, col, header)
-            c.fill = fill
-            c.alignment = center_alignment
-            c.border = thin_border
-            c.font = equal_spacing_font
-            col += 1
-
-        # 表2>>>数据
-        srow += 1
-        tr = srow
-        for colori, return_results in enumerate(datas):
-            fname, data, df_list = return_results.values()
-            fileds = spl1.match(os.path.split(fname)[-1])
-            if fileds is None:
-                enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
-            else:
-                dic = fileds.groupdict()
-                enri = dic.get("enri", "")
-                mountp = dic.get("mountp", "")
-                device = dic.get("device", "")
-
-            # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
-
-            headers = [
-                data.get("route"),
-                self.result_date,
-                self.result_start_time,
-                self.result_end_time,
-                enri,
-                device,
-                mountp,
-                data.get("float_same_time_col_numbers"),
-                data.get("same_hfloat_precision0"),
-                data.get("same_hfloat_precision1"),
-                data.get("same_hfloat_precision2"),
-                data.get("same_hfloat_precision3"),
-                data.get("same_hfloat_precision_rms"),
-            ]
-            for index in range(len(headers)):
-                c = sheet.cell(srow, index + 1, headers[index])
-                if index >= 4:  # 从第5列开始设置颜色，前四列保持无色
-                    c.fill = xfill
-                c.alignment = center_alignment
-                c.border = thin_border
-                c.font = spacing_font
-            srow += 1
+        # 表1: 基本信息和浮点率
+        srow = create_table_header(srow, "浮点率(%)", 1)
+        srow = fill_table_data(srow, ["float_rate"])
         
-        # 合并单元格
-        for xi in range(1, 5):
-            try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
-            except:
-                pass
-
-        # 表3>>>表头 - 相同历元浮点解高程精度
+        # 表2: 水平浮点解精度  
         srow += 1
-        col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
-        for header in headers:
-            c = sheet.cell(srow, col, header)
-            c.fill = fill
-            c.alignment = center_alignment
-            c.border = thin_border
-            c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
-            col += 1
-
-        # 先设置边框，再合并单元格
-        for row in range(srow, srow + 1):
-            for col_index in range(col, col + 5):
-                sheet.cell(row, col_index).border = thin_border
-        c = sheet.cell(srow, col, "相同历元浮点解高程精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 5
-        )
-        c.fill = fill
-        c.alignment = center_alignment
-        c.font = equal_spacing_font
-
-        col -= 6  # 重置列位置
-        srow += 1
-
-        headers = [
-            "历元数",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
-        for header in headers:
-            c = sheet.cell(srow, col, header)
-            c.fill = fill
-            c.alignment = center_alignment
-            c.border = thin_border
-            c.font = equal_spacing_font
-            col += 1
-
-        # 表3>>>数据
-        srow += 1
-        tr = srow
-        for colori, return_results in enumerate(datas):
-            fname, data, df_list = return_results.values()
-            fileds = spl1.match(os.path.split(fname)[-1])
-            if fileds is None:
-                enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
-            else:
-                dic = fileds.groupdict()
-                enri = dic.get("enri", "")
-                mountp = dic.get("mountp", "")
-                device = dic.get("device", "")
-
-            # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
-
-            headers = [
-                data.get("route"),
-                self.result_date,
-                self.result_start_time,
-                self.result_end_time,
-                enri,
-                device,
-                mountp,
-                data.get("float_same_time_col_numbers"),
-                data.get("same_vfloat_precision0"),
-                data.get("same_vfloat_precision1"),
-                data.get("same_vfloat_precision2"),
-                data.get("same_vfloat_precision3"),
-                data.get("same_vfloat_precision_rms"),
-            ]
-            for index in range(len(headers)):
-                c = sheet.cell(srow, index + 1, headers[index])
-                if index >= 4:  # 从第5列开始设置颜色，前四列保持无色
-                    c.fill = xfill
-                c.alignment = center_alignment
-                c.border = thin_border
-                c.font = spacing_font
-            srow += 1
+        srow = create_table_header(srow, "水平浮点解精度(m)", 5)
+        srow = fill_table_data(srow, ["same_hfloat_precision0", "same_hfloat_precision1", "same_hfloat_precision2", "same_hfloat_precision3", "same_hfloat_precision_rms"])
         
-        # 合并单元格
-        for xi in range(1, 5):
-            try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
-            except:
-                pass
-
-        # 表4>>>表头 - 浮点解错误率统计
+        # 表3: 高程浮点解精度
         srow += 1
-        col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
-        for header in headers:
-            c = sheet.cell(srow, col, header)
-            c.fill = fill
-            c.alignment = center_alignment
-            c.border = thin_border
-            c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
-            col += 1
-
-        # 先设置边框，再合并单元格
-        for row in range(srow, srow + 1):
-            for col_index in range(col, col + 1):
-                sheet.cell(row, col_index).border = thin_border
-        c = sheet.cell(srow, col, "浮点解错误率统计(%)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 1
-        )
-        c.fill = fill
-        c.alignment = center_alignment
-        c.font = equal_spacing_font
-
-        col -= 2  # 重置列位置
-        srow += 1
-
-        headers = [
-            "水平错误率",
-            "高程错误率",
-        ]
-        for header in headers:
-            c = sheet.cell(srow, col, header)
-            c.fill = fill
-            c.alignment = center_alignment
-            c.border = thin_border
-            c.font = equal_spacing_font
-            col += 1
-
-        # 表4>>>数据
-        srow += 1
-        tr = srow
-        for colori, return_results in enumerate(datas):
-            fname, data, df_list = return_results.values()
-            fileds = spl1.match(os.path.split(fname)[-1])
-            if fileds is None:
-                enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
-            else:
-                dic = fileds.groupdict()
-                enri = dic.get("enri", "")
-                mountp = dic.get("mountp", "")
-                device = dic.get("device", "")
-
-            # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
-
-            headers = [
-                data.get("route"),
-                self.result_date,
-                self.result_start_time,
-                self.result_end_time,
-                enri,
-                device,
-                mountp,
-                data.get("distance_same_float_percent"),
-                data.get("height_same_float_percent"),
-            ]
-            
-            for index in range(len(headers)):
-                c = sheet.cell(srow, index + 1, headers[index])
-                if index >= 4:  # 从第5列开始设置颜色，前四列保持无色
-                    c.fill = xfill
-                c.alignment = center_alignment
-                c.border = thin_border
-                c.font = spacing_font
-                # 如果是错误率列且值大于10%，使用红色字体
-                if index >= 7 and headers[index] != "-":
-                    try:
-                        if float(headers[index]) > 10:
-                            c.font = red_spacing_font
-                    except:
-                        pass
-            srow += 1
+        srow = create_table_header(srow, "高程浮点解精度(m)", 5)
+        srow = fill_table_data(srow, ["same_vfloat_precision0", "same_vfloat_precision1", "same_vfloat_precision2", "same_vfloat_precision3", "same_vfloat_precision_rms"])
         
-        # 合并单元格
-        for xi in range(1, 5):
-            try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
-            except:
-                pass
+        # 表4: 速度浮点解精度
+        srow += 1
+        srow = create_table_header(srow, "速度浮点解精度(m/s)", 5)
+        srow = fill_table_data(srow, ["speed_float_precision0", "speed_float_precision1", "speed_float_precision2", "speed_float_precision3", "speed_float_precision_rms"])
+        
+        # 表5: 航向浮点解精度
+        srow += 1
+        srow = create_table_header(srow, "航向浮点解精度(°)", 5)
+        srow = fill_table_data(srow, ["heading_float_precision0", "heading_float_precision1", "heading_float_precision2", "heading_float_precision3", "heading_float_precision_rms"])
+        
+        # 表6: 横向浮点解精度
+        srow += 1
+        srow = create_table_header(srow, "横向浮点解精度(m)", 5)
+        srow = fill_table_data(srow, ["lateral_float_precision0", "lateral_float_precision1", "lateral_float_precision2", "lateral_float_precision3", "lateral_float_precision_rms"])
+        
+        # 表7: 纵向浮点解精度
+        srow += 1
+        srow = create_table_header(srow, "纵向浮点解精度(m)", 5)
+        srow = fill_table_data(srow, ["longitudinal_float_precision0", "longitudinal_float_precision1", "longitudinal_float_precision2", "longitudinal_float_precision3", "longitudinal_float_precision_rms"])
+        
+        # 表8: 俯仰浮点解精度
+        srow += 1
+        srow = create_table_header(srow, "俯仰浮点解精度(°)", 5)
+        srow = fill_table_data(srow, ["pitch_float_precision0", "pitch_float_precision1", "pitch_float_precision2", "pitch_float_precision3", "pitch_float_precision_rms"])
+        
+        # 表9: 横滚浮点解精度
+        srow += 1
+        srow = create_table_header(srow, "横滚浮点解精度(°)", 5)
+        srow = fill_table_data(srow, ["roll_float_precision0", "roll_float_precision1", "roll_float_precision2", "roll_float_precision3", "roll_float_precision_rms"])
+        
+        # 表10: 水平相同历元浮点解精度
+        srow += 1
+        srow = create_table_header(srow, "水平相同历元浮点解精度(m)", 6)
+        srow = fill_table_data(srow, ["float_same_time_col_numbers", "same_hfloat_precision0", "same_hfloat_precision1", "same_hfloat_precision2", "same_hfloat_precision3", "same_hfloat_precision_rms"])
+        
+        # 表11: 高程相同历元浮点解精度
+        srow += 1
+        srow = create_table_header(srow, "高程相同历元浮点解精度(m)", 6)
+        srow = fill_table_data(srow, ["float_same_time_col_numbers", "same_vfloat_precision0", "same_vfloat_precision1", "same_vfloat_precision2", "same_vfloat_precision3", "same_vfloat_precision_rms"])
 
     def extract_service_name(self, source):
         """提取服务商名称"""
