@@ -11,7 +11,7 @@ class AuthChecker:
 
     # 在这里写死授权的电脑UUID列表
     AUTHORIZED_CODES = [
-        "20230309-6449-7D18-8EFE-64497D188F02",
+        "20230309-6449-7D18-8EFE-64497D188F02",  # 杨阳电脑
     ]
 
     @staticmethod

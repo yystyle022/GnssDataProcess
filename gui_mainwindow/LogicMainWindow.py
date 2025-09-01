@@ -3020,62 +3020,66 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             report_mode.addButton(QCheckBox("模式三"), 3)
             report_mode.addButton(QCheckBox("模式四"), 4)
             report_mode.addButton(QCheckBox("误差图"), 5)
+            report_mode.addButton(QCheckBox("浮点精度"), 6)  # 新增浮点精度选项
             # 允许多选
             report_mode.setExclusive(False)
             for btni, btn in enumerate(report_mode.buttons(), 1):
-                configl.addWidget(btn, 3, btni, 1, 1)
+                if btni <= 5:  # 前5个按钮放在第一行
+                    configl.addWidget(btn, 3, btni, 1, 1)
+                else:  # 第6个按钮放在第二行
+                    configl.addWidget(btn, 4, btni-5, 1, 1)
 
             # 速度要求
-            configl.addWidget(QLabel("速度要求>"), 4, 0, 1, 1)
+            configl.addWidget(QLabel("速度要求>"), 5, 0, 1, 1)
             speed = QLineEdit()
             speed.setText("-1")
             speed.setMaximumWidth(65)
-            configl.addWidget(speed, 4, 1, 1, 1)
-            configl.addWidget(QLabel("m/s   (卫导数据处理需限制速度>10m/s)"), 4, 2, 1, 4)
+            configl.addWidget(speed, 5, 1, 1, 1)
+            configl.addWidget(QLabel("m/s   (卫导数据处理需限制速度>10m/s)"), 5, 2, 1, 4)
 
             # 水平固定错误阈值
-            configl.addWidget(QLabel("水平固定错误阈值>"), 5, 0, 1, 1)
+            configl.addWidget(QLabel("水平固定错误阈值>"), 6, 0, 1, 1)
             distance = QLineEdit()
             distance.setText("10")
             distance.setMaximumWidth(50)
-            configl.addWidget(distance, 5, 1, 1, 1)
-            configl.addWidget(QLabel("cm"), 5, 2, 1, 1)
+            configl.addWidget(distance, 6, 1, 1, 1)
+            configl.addWidget(QLabel("cm"), 6, 2, 1, 1)
 
             # 高程固定错误阈值
             label = QLabel("高程固定错误阈值>")
             label.setAlignment(Qt.AlignmentFlag.AlignRight)
-            configl.addWidget(label, 5, 3, 1, 2)
+            configl.addWidget(label, 6, 3, 1, 2)
             height = QLineEdit()
             height.setText("20")
             height.setMaximumWidth(50)
-            configl.addWidget(height, 5, 5, 1, 1)
-            configl.addWidget(QLabel("cm"), 5, 6, 1, 1)
+            configl.addWidget(height, 6, 5, 1, 1)
+            configl.addWidget(QLabel("cm"), 6, 6, 1, 1)
 
             # 测试设备误差补偿按钮
-            configl.addWidget(QLabel("测试设备误差补偿"), 6, 0, 1, 1)
+            configl.addWidget(QLabel("测试设备误差补偿"), 7, 0, 1, 1)
             compensation_btn = QPushButton("点击设置姿态误差补偿")
             distance_compensation_btn = QPushButton("点击设置距离误差补偿")
-            configl.addWidget(compensation_btn, 6, 1, 1, 3)
-            configl.addWidget(distance_compensation_btn, 6, 4, 1, 3)
+            configl.addWidget(compensation_btn, 7, 1, 1, 3)
+            configl.addWidget(distance_compensation_btn, 7, 4, 1, 3)
             config.setLayout(configl)
             wigl.addWidget(config)
             self.setLayout(wigl)
 
             # 统计时间
-            configl.addWidget(QLabel("开始时间"), 7, 0, 1, 1)
+            configl.addWidget(QLabel("开始时间"), 8, 0, 1, 1)
             left_time = QLineEdit()
             right_time = QLineEdit()
             left_time.setText(f"{(datetime.date.today() - datetime.timedelta(days=1)).strftime('%Y-%m-%d')} 00:00:00")
             right_time.setText(f"{datetime.date.today().strftime('%Y-%m-%d')} 23:59:59")
-            configl.addWidget(left_time, 7, 1, 1, 2)
-            configl.addWidget(QLabel("结束时间"), 7, 4, 1, 1)
-            configl.addWidget(right_time, 7, 5, 1, 2)
+            configl.addWidget(left_time, 8, 1, 1, 2)
+            configl.addWidget(QLabel("结束时间"), 8, 4, 1, 1)
+            configl.addWidget(right_time, 8, 5, 1, 2)
 
             # 统计结果
             cancel_btn = QPushButton("取消")
             accept_btn = QPushButton("确定")
-            configl.addWidget(accept_btn, 9, 2, 1, 1)
-            configl.addWidget(cancel_btn, 9, 3, 1, 1)
+            configl.addWidget(accept_btn, 10, 2, 1, 1)
+            configl.addWidget(cancel_btn, 10, 3, 1, 1)
             listview = QListView(wig)
             filelist = QStandardItemModel()
             listview.setModel(filelist)
@@ -3083,9 +3087,9 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             # 文件导入的功能
             folder = FolderQLineEdit(wig)
             folder.setPlaceholderText("双击选择文件夹")
-            configl.addWidget(QLabel("选择文件"), 8, 0, 1, 1)
-            configl.addWidget(folder, 8, 1, 1, 6)
-            configl.addWidget(listview, 0, 8, 10, 1)
+            configl.addWidget(QLabel("选择文件"), 9, 0, 1, 1)
+            configl.addWidget(folder, 9, 1, 1, 6)
+            configl.addWidget(listview, 0, 8, 11, 1)
 
             def select_file(folder):
                 # 清除以前选择的

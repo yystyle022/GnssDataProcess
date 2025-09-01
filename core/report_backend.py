@@ -198,10 +198,29 @@ class AnalysisReport(QObject):
         # 释放内存
         del self.truth_df, self.test_df
         self.dests = args
+        
+        # 处理固定解和浮点解的共同时间点
+        same_time_points = None
+        float_time_points = None
+        
         if 1 in self.config.get("report_mode") and self.config.get("data_type") == 0:
             same_time_points = self.join_df_dt()
-            # 将 same_time_points 添加到每个元组的最后
-            self.dests = [dest + (same_time_points,) for dest in self.dests]
+        
+        # 如果选择了浮点精度模式，获取浮点解的共同时间点
+        if 6 in self.config.get("report_mode") and self.config.get("data_type") == 0:
+            float_time_points = self.join_df_dt_float()
+        
+        # 将时间点添加到每个元组
+        if same_time_points is not None or float_time_points is not None:
+            if same_time_points is not None and float_time_points is not None:
+                # 两个都有
+                self.dests = [dest + (same_time_points, float_time_points) for dest in self.dests]
+            elif same_time_points is not None:
+                # 只有固定解时间点
+                self.dests = [dest + (same_time_points,) for dest in self.dests]
+            else:
+                # 只有浮点解时间点
+                self.dests = [dest + (None, float_time_points) for dest in self.dests]
         # 检查是否取消操作
         self.check_cancel()
         c = time.time()
@@ -298,6 +317,44 @@ class AnalysisReport(QObject):
         # collect() 执行计算并返回共同时间点的 DataFrame
         return join_dt_test_df.collect()
 
+    def join_df_dt_float(self):
+        """
+        获取浮点解的共同时间点
+        @return: DataFrame 包含共同的时间点
+        """
+        if not self.dests:
+            raise ValueError("没有测试数据，无法提取共同的时间历元！")
+        # 提取每个 DataFrame 的 dt 列，并过滤 quality 为 5 的行，转换为 LazyFrame
+        filtered_dfs = [
+            data_truple[4]
+            .lazy()
+            .filter(pl.col("quality").cast(float) == 5)
+            .select(pl.col("dt"))
+            for data_truple in self.dests
+        ]
+        # 只有一个 DataFrame 时直接返回
+        if len(filtered_dfs) == 1:
+            return filtered_dfs[0].collect()
+
+        def join_dfs(left, right):
+            """
+            使用 reduce 对多个 LazyFrame 进行内连接
+            @param left:
+            @param right:
+            @return:
+            """
+            merged = left.join(right, on="dt", how="inner")
+            return merged
+
+        # reduce 对 filtered_dfs 列表中的所有 LazyFrame 进行 join 操作
+        join_dt_test_df = reduce(join_dfs, filtered_dfs)
+        # 清理内存
+        del filtered_dfs
+        # 检查是否取消操作
+        self.check_cancel()
+        # collect() 执行计算并返回共同时间点的 DataFrame
+        return join_dt_test_df.collect()
+
     @staticmethod
     def computation_process(args):
         """
@@ -312,6 +369,7 @@ class AnalysisReport(QObject):
         # truth_df.write_csv(r"C:\Users\15878\Desktop\truth_df.csv")
         # test_df.write_csv(r"C:\Users\15878\Desktop\test_df.csv")
         same_time_df = optional[0] if optional else None
+        float_time_df = optional[1] if len(optional) > 1 else None  # 浮点解时间点
         speed = float(config.get("speed") or 0.0)
         distance = float(config.get("distance") or 0.0) / 100
         height = float(config.get("height") or 0.0) / 100
@@ -394,6 +452,7 @@ class AnalysisReport(QObject):
             )
 
         result["config"] = config
+        result["source"] = source  # 添加source字段
         result["date"] = date
         result["name"] = config["name"]
         result["route"] = config["route"]
@@ -972,6 +1031,181 @@ class AnalysisReport(QObject):
                     result["wehfix_precision2"] = "-"
                     result["wehfix_precision3"] = "-"
                     result["wehfix_precision_rms"] = "-"
+
+            # 浮点解数据计算（新增）
+            print("开始计算浮点解数据！")
+            # 判断是否需要计算浮点精度
+            if 6 in report_mode:
+                # 判断是否是浮点精度模式且有浮点解时间点
+                if float_time_df is not None and not float_time_df.is_empty():
+                    float_time_df = float_time_df.filter(
+                        (float_time_df["dt"] >= start_time)
+                        & (float_time_df["dt"] < end_time)
+                    )
+                    # 判断填写的时间段内相同历元的浮点解时间表是否为空
+                    if not float_time_df.is_empty():
+                        # 组合表 - 浮点解
+                        float_join_df = join_data.join(
+                            float_time_df, on="dt", how="inner"
+                        )
+                        # 判断组合表是否为空
+                        if not float_join_df.is_empty():
+                            float_join_df = float_join_df.with_columns(
+                                (
+                                        pl.col("alt").cast(float)
+                                        - pl.col("alt_right").cast(float)
+                                        - vertical_dist
+                                ).alias("hei_err")
+                            )
+                            # 相同浮点-相同的浮点历元数量
+                            result["float_same_time_col_numbers"] = float_join_df.shape[0]
+
+                            # 相同浮点-过滤大于高程浮点错误阈值数据
+                            filter_hei_float_join_df = float_join_df.filter(
+                                pl.col("hei_err").cast(float).abs() > height
+                            )
+
+                            # 相同浮点-高程浮点错误率计算
+                            result["height_same_float_percent"] = round(
+                                (
+                                        filter_hei_float_join_df.shape[0]
+                                        / result["float_same_time_col_numbers"]
+                                )
+                                * 100,
+                                3,
+                            )
+
+                            # 相同浮点-相同历元高程浮点解
+                            fhs = float_join_df["hei_err"].abs().sort()
+                            result["same_vfloat_precision0"] = round(
+                                fhs[int(fhs.shape[0] * 0.50)], 3
+                            )
+                            result["same_vfloat_precision1"] = round(
+                                fhs[int(fhs.shape[0] * 0.68)], 3
+                            )
+                            result["same_vfloat_precision2"] = round(
+                                fhs[int(fhs.shape[0] * 0.95)], 3
+                            )
+                            result["same_vfloat_precision3"] = round(
+                                fhs[int(fhs.shape[0] * 0.99)], 3
+                            )
+                            result["same_vfloat_precision_rms"] = str(
+                                round(math.sqrt(fhs.pow(2).mean()), 3)
+                            )
+
+                            # 相同浮点-相同历元水平浮点解
+                            fjd = float_join_df.with_columns(
+                                pl.col("lat").fill_null(0).cast(float),
+                                pl.col("lon").fill_null(0).cast(float),
+                                pl.col("alt").fill_null(0).cast(float),
+                                pl.col("lat_right").fill_null(0).cast(float),
+                                pl.col("lon_right").fill_null(0).cast(float),
+                                pl.col("alt_right").fill_null(0).cast(float),
+                            )[
+                                [
+                                    "lat",
+                                    "lon",
+                                    "alt",
+                                    "lat_right",
+                                    "lon_right",
+                                    "alt_right",
+                                    "yaw_right",
+                                    "dt",
+                                ]
+                            ].map_rows(
+                                calculate_enu_error
+                            )
+
+                            # 相同浮点-过滤水平浮点解大于水平阈值的数据
+                            filter_fjd = fjd.filter(
+                                (pl.col("column_3").cast(float) - horizontal_dist).abs()
+                                > distance
+                            )
+
+                            # 相同浮点-水平浮点错误率
+                            result["distance_same_float_percent"] = round(
+                                (filter_fjd.shape[0] / result["float_same_time_col_numbers"])
+                                * 100,
+                                3,
+                            )
+
+                            # 相同浮点-水平浮点解
+                            fsd = (fjd["column_3"] - horizontal_dist).abs().sort()
+                            result["same_hfloat_precision0"] = round(
+                                fsd[int(fsd.shape[0] * 0.50)], 3
+                            )
+                            result["same_hfloat_precision1"] = round(
+                                fsd[int(fsd.shape[0] * 0.68)], 3
+                            )
+                            result["same_hfloat_precision2"] = round(
+                                fsd[int(fsd.shape[0] * 0.95)], 3
+                            )
+                            result["same_hfloat_precision3"] = round(
+                                fsd[int(fsd.shape[0] * 0.99)], 3
+                            )
+                            result["same_hfloat_precision_rms"] = str(
+                                round(math.sqrt(fsd.pow(2).mean()), 3)
+                            )
+                        else:
+                            # 浮点解为空时的默认值
+                            result["float_same_time_col_numbers"] = "-"
+                            result["height_same_float_percent"] = "-"
+                            result["distance_same_float_percent"] = "-"
+                            result["same_vfloat_precision0"] = "-"
+                            result["same_vfloat_precision1"] = "-"
+                            result["same_vfloat_precision2"] = "-"
+                            result["same_vfloat_precision3"] = "-"
+                            result["same_vfloat_precision_rms"] = "-"
+                            result["same_hfloat_precision0"] = "-"
+                            result["same_hfloat_precision1"] = "-"
+                            result["same_hfloat_precision2"] = "-"
+                            result["same_hfloat_precision3"] = "-"
+                            result["same_hfloat_precision_rms"] = "-"
+                    else:
+                        # 时间范围内无浮点解数据时的默认值
+                        result["float_same_time_col_numbers"] = "-"
+                        result["height_same_float_percent"] = "-"
+                        result["distance_same_float_percent"] = "-"
+                        result["same_vfloat_precision0"] = "-"
+                        result["same_vfloat_precision1"] = "-"
+                        result["same_vfloat_precision2"] = "-"
+                        result["same_vfloat_precision3"] = "-"
+                        result["same_vfloat_precision_rms"] = "-"
+                        result["same_hfloat_precision0"] = "-"
+                        result["same_hfloat_precision1"] = "-"
+                        result["same_hfloat_precision2"] = "-"
+                        result["same_hfloat_precision3"] = "-"
+                        result["same_hfloat_precision_rms"] = "-"
+                else:
+                    # 无浮点解时间点时的默认值
+                    result["float_same_time_col_numbers"] = "-"
+                    result["height_same_float_percent"] = "-"
+                    result["distance_same_float_percent"] = "-"
+                    result["same_vfloat_precision0"] = "-"
+                    result["same_vfloat_precision1"] = "-"
+                    result["same_vfloat_precision2"] = "-"
+                    result["same_vfloat_precision3"] = "-"
+                    result["same_vfloat_precision_rms"] = "-"
+                    result["same_hfloat_precision0"] = "-"
+                    result["same_hfloat_precision1"] = "-"
+                    result["same_hfloat_precision2"] = "-"
+                    result["same_hfloat_precision3"] = "-"
+                    result["same_hfloat_precision_rms"] = "-"
+            else:
+                # 未选择浮点精度模式时的默认值
+                result["float_same_time_col_numbers"] = "-"
+                result["height_same_float_percent"] = "-"
+                result["distance_same_float_percent"] = "-"
+                result["same_vfloat_precision0"] = "-"
+                result["same_vfloat_precision1"] = "-"
+                result["same_vfloat_precision2"] = "-"
+                result["same_vfloat_precision3"] = "-"
+                result["same_vfloat_precision_rms"] = "-"
+                result["same_hfloat_precision0"] = "-"
+                result["same_hfloat_precision1"] = "-"
+                result["same_hfloat_precision2"] = "-"
+                result["same_hfloat_precision3"] = "-"
+                result["same_hfloat_precision_rms"] = "-"
 
             print("开始计算失锁数据！")
 
@@ -2395,6 +2629,8 @@ class AnalysisReport(QObject):
             self.mode3(self.result, wb)
         if 4 in report_mode:
             self.mode4(self.result, wb)
+        if 6 in report_mode:  # 新增浮点精度模式
+            self.float_precision_mode(self.result, wb)
         self.dr_lock_to(self.result, wb)
         wb.remove(wb.worksheets[0])
         file = os.path.join(
@@ -6468,6 +6704,145 @@ class AnalysisReport(QObject):
                 )
             except:
                 pass
+
+    def float_precision_mode(self, datas, wb):
+        """
+        浮点精度模式 - 专门统计浮点解精度
+        @param datas:
+        @param wb:
+        @return:
+        """
+        thin_border = Border(
+            left=Side(style="thin"),
+            right=Side(style="thin"),
+            top=Side(style="thin"),
+            bottom=Side(style="thin"),
+        )
+        center_alignment = Alignment(horizontal="center", vertical="center")
+        fill = PatternFill(
+            start_color="E6E6FA", end_color="E6E6FA", fill_type="solid"
+        )  # 淡紫色背景
+        sheet = wb.create_sheet(title="浮点解精度统计")
+        srow = 1
+        col = 1
+
+        # 表头 - 基本信息
+        headers = [
+            "路线",
+            "日期", 
+            "开始时间(UTC)",
+            "结束时间(UTC)",
+            "服务",
+            "测试设备",
+            "挂载点",
+            "浮点率(%)",
+        ]
+        for header in headers:
+            c = sheet.cell(srow, col, header)
+            c.fill = fill
+            c.alignment = center_alignment
+            c.border = thin_border
+            c.font = equal_spacing_font
+            sheet.merge_cells(
+                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
+            )
+            col += 1
+
+        # 相同历元浮点解精度标题
+        c = sheet.cell(srow, col, "相同历元浮点解精度(m)")
+        c.fill = fill
+        c.alignment = center_alignment
+        c.border = thin_border
+        c.font = equal_spacing_font
+        sheet.merge_cells(
+            start_row=srow, start_column=col, end_row=srow, end_column=col + 9
+        )
+        srow += 1
+
+        # 浮点解精度子标题
+        precision_headers = ["历元数", "水平50%", "水平68%", "水平95%", "水平99%", 
+                           "高程50%", "高程68%", "高程95%", "高程99%", "水平错误率(%)"]
+        for header in precision_headers:
+            c = sheet.cell(srow, col, header)
+            c.fill = fill
+            c.alignment = center_alignment
+            c.border = thin_border
+            c.font = equal_spacing_font
+            col += 1
+
+        srow += 1
+
+        # 数据行
+        for data in datas:
+            col = 1
+            # 基本信息
+            basic_data = [
+                data.get("route", "-"),
+                data.get("date", "-"),
+                data.get("start_time", "-"),
+                data.get("end_time", "-"),
+                self.extract_service_name(data.get("source", "-")),
+                self.extract_device_name(data.get("source", "-")),
+                self.extract_mount_point(data.get("source", "-")),
+                data.get("float_rate", "-"),
+            ]
+            
+            for value in basic_data:
+                c = sheet.cell(srow, col, value)
+                c.alignment = center_alignment
+                c.border = thin_border
+                c.font = spacing_font
+                col += 1
+
+            # 浮点解精度数据
+            float_precision_data = [
+                data.get("float_same_time_col_numbers", "-"),
+                data.get("same_hfloat_precision0", "-"),
+                data.get("same_hfloat_precision1", "-"),
+                data.get("same_hfloat_precision2", "-"),
+                data.get("same_hfloat_precision3", "-"),
+                data.get("same_vfloat_precision0", "-"),
+                data.get("same_vfloat_precision1", "-"),
+                data.get("same_vfloat_precision2", "-"),
+                data.get("same_vfloat_precision3", "-"),
+                data.get("distance_same_float_percent", "-"),
+            ]
+
+            for value in float_precision_data:
+                c = sheet.cell(srow, col, value)
+                c.alignment = center_alignment
+                c.border = thin_border
+                c.font = spacing_font
+                # 如果是错误率，设置红色字体
+                if col == len(basic_data) + len(float_precision_data) and value != "-":
+                    try:
+                        if float(value) > 10:  # 错误率大于10%时用红色
+                            c.font = red_spacing_font
+                    except:
+                        pass
+                col += 1
+
+            srow += 1
+
+        # 自动调整列宽
+        for column_cells in sheet.columns:
+            length = max(len(str(cell.value)) for cell in column_cells if cell.value)
+            sheet.column_dimensions[column_cells[0].column_letter].width = min(length + 2, 20)
+
+    def extract_service_name(self, source):
+        """提取服务商名称"""
+        match = re.search(enri_pattern, source)
+        return match.group(1) if match else "-"
+
+    def extract_device_name(self, source):
+        """提取设备名称"""
+        match = re.search(device_pattern, source)
+        return match.group(1) if match else "-"
+
+    def extract_mount_point(self, source):
+        """提取挂载点"""
+        match = re.search(mountp_pattern, source)
+        return match.group(1) if match else "-"
 
     def dr_lock_to(self, datas, wb):
         """
