@@ -6719,7 +6719,7 @@ class AnalysisReport(QObject):
 
     def float_precision_mode(self, datas, wb):
         """
-        浮点精度模式 - 专门统计浮点解精度
+        浮点精度模式 - 专门统计浮点解精度（类似模式四格式）
         @param datas:
         @param wb:
         @return:
@@ -6732,13 +6732,13 @@ class AnalysisReport(QObject):
         )
         center_alignment = Alignment(horizontal="center", vertical="center")
         fill = PatternFill(
-            start_color="E6E6FA", end_color="E6E6FA", fill_type="solid"
-        )  # 淡紫色背景
+            start_color="BDD7EE", end_color="BDD7EE", fill_type="solid"
+        )  # 蓝色背景，与模式四保持一致
         sheet = wb.create_sheet(title="浮点解精度统计")
+
+        # 表1>>>表头 - 基本信息和浮点率
         srow = 1
         col = 1
-
-        # 表头 - 基本信息
         headers = [
             "路线",
             "日期",
@@ -6760,31 +6760,126 @@ class AnalysisReport(QObject):
             )
             col += 1
 
-        # 相同历元浮点解精度标题
-        c = sheet.cell(srow, col, "相同历元浮点解精度(m)")
+        # 表1>>>数据
+        srow += 2
+        tr = srow
+        for colori, return_results in enumerate(datas):
+            fname, data, df_list = return_results.values()
+            fileds = spl1.match(os.path.split(fname)[-1])
+            if fileds is None:
+                enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
+                enri = (
+                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                )
+                device_match = re.search(
+                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
+                )
+                device = device_match.group()[1:-1] if device_match else ""
+                mountp_match = re.search(
+                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
+                )
+                mountp = (
+                    mountp_match.group(1) + mountp_match.group(2)
+                    if mountp_match
+                    else ""
+                )
+            else:
+                dic = fileds.groupdict()
+                enri = dic.get("enri", "")
+                mountp = dic.get("mountp", "")
+                device = dic.get("device", "")
+
+            # 查找关键字并设置 xfill
+            xfill = next(
+                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
+            )
+            
+            self.result_date = datetime.datetime.strptime(
+                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
+            ).date()
+            self.result_start_time = datetime.datetime.strptime(
+                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
+            ).time()
+            self.result_end_time = datetime.datetime.strptime(
+                data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f"
+            ).time()
+
+            # 获取各个表格的值
+            headers = [
+                data.get("route"),
+                self.result_date,
+                self.result_start_time,
+                self.result_end_time,
+                enri,
+                device,
+                mountp,
+                data.get("float_rate"),
+            ]
+            for index in range(len(headers)):
+                c = sheet.cell(srow, index + 1, headers[index])
+                if index >= 4:  # 从第5列开始设置颜色，前四列保持无色
+                    c.fill = xfill
+                c.alignment = center_alignment
+                c.border = thin_border
+                c.font = spacing_font
+            srow += 1
+        
+        # 合并单元格
+        for xi in range(1, 5):
+            try:
+                sheet.merge_cells(
+                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
+                )
+            except:
+                pass
+
+        # 表2>>>表头 - 相同历元浮点解水平精度
+        srow += 1
+        col = 1
+        headers = [
+            "路线",
+            "日期",
+            "开始时间(UTC)",
+            "结束时间(UTC)",
+            "服务",
+            "测试设备",
+            "挂载点",
+        ]
+        for header in headers:
+            c = sheet.cell(srow, col, header)
+            c.fill = fill
+            c.alignment = center_alignment
+            c.border = thin_border
+            c.font = equal_spacing_font
+            sheet.merge_cells(
+                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
+            )
+            col += 1
+
+        # 先设置边框，再合并单元格
+        for row in range(srow, srow + 1):
+            for col_index in range(col, col + 5):
+                sheet.cell(row, col_index).border = thin_border
+        c = sheet.cell(srow, col, "相同历元浮点解水平精度(m)")
+        sheet.merge_cells(
+            start_row=srow, start_column=col, end_row=srow, end_column=col + 5
+        )
         c.fill = fill
         c.alignment = center_alignment
-        c.border = thin_border
         c.font = equal_spacing_font
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 9
-        )
+
+        col -= 6  # 重置列位置
         srow += 1
 
-        # 浮点解精度子标题
-        precision_headers = [
+        headers = [
             "历元数",
-            "水平50%",
-            "水平68%",
-            "水平95%",
-            "水平99%",
-            "高程50%",
-            "高程68%",
-            "高程95%",
-            "高程99%",
-            "水平错误率(%)",
+            "50%",
+            "1δ(68%)",
+            "2δ(95%)",
+            "3δ(99%)",
+            "RMS",
         ]
-        for header in precision_headers:
+        for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
@@ -6792,76 +6887,314 @@ class AnalysisReport(QObject):
             c.font = equal_spacing_font
             col += 1
 
+        # 表2>>>数据
+        srow += 1
+        tr = srow
+        for colori, return_results in enumerate(datas):
+            fname, data, df_list = return_results.values()
+            fileds = spl1.match(os.path.split(fname)[-1])
+            if fileds is None:
+                enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
+                enri = (
+                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                )
+                device_match = re.search(
+                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
+                )
+                device = device_match.group()[1:-1] if device_match else ""
+                mountp_match = re.search(
+                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
+                )
+                mountp = (
+                    mountp_match.group(1) + mountp_match.group(2)
+                    if mountp_match
+                    else ""
+                )
+            else:
+                dic = fileds.groupdict()
+                enri = dic.get("enri", "")
+                mountp = dic.get("mountp", "")
+                device = dic.get("device", "")
+
+            # 查找关键字并设置 xfill
+            xfill = next(
+                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
+            )
+
+            headers = [
+                data.get("route"),
+                self.result_date,
+                self.result_start_time,
+                self.result_end_time,
+                enri,
+                device,
+                mountp,
+                data.get("float_same_time_col_numbers"),
+                data.get("same_hfloat_precision0"),
+                data.get("same_hfloat_precision1"),
+                data.get("same_hfloat_precision2"),
+                data.get("same_hfloat_precision3"),
+                data.get("same_hfloat_precision_rms"),
+            ]
+            for index in range(len(headers)):
+                c = sheet.cell(srow, index + 1, headers[index])
+                if index >= 4:  # 从第5列开始设置颜色，前四列保持无色
+                    c.fill = xfill
+                c.alignment = center_alignment
+                c.border = thin_border
+                c.font = spacing_font
+            srow += 1
+        
+        # 合并单元格
+        for xi in range(1, 5):
+            try:
+                sheet.merge_cells(
+                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
+                )
+            except:
+                pass
+
+        # 表3>>>表头 - 相同历元浮点解高程精度
+        srow += 1
+        col = 1
+        headers = [
+            "路线",
+            "日期",
+            "开始时间(UTC)",
+            "结束时间(UTC)",
+            "服务",
+            "测试设备",
+            "挂载点",
+        ]
+        for header in headers:
+            c = sheet.cell(srow, col, header)
+            c.fill = fill
+            c.alignment = center_alignment
+            c.border = thin_border
+            c.font = equal_spacing_font
+            sheet.merge_cells(
+                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
+            )
+            col += 1
+
+        # 先设置边框，再合并单元格
+        for row in range(srow, srow + 1):
+            for col_index in range(col, col + 5):
+                sheet.cell(row, col_index).border = thin_border
+        c = sheet.cell(srow, col, "相同历元浮点解高程精度(m)")
+        sheet.merge_cells(
+            start_row=srow, start_column=col, end_row=srow, end_column=col + 5
+        )
+        c.fill = fill
+        c.alignment = center_alignment
+        c.font = equal_spacing_font
+
+        col -= 6  # 重置列位置
         srow += 1
 
-        # 数据行
-        for data in datas:
-            col = 1
-            # 基本信息
-            basic_data = [
-                data.get("route", "-"),
-                data.get("date", "-"),
-                data.get("start_time", "-"),
-                data.get("end_time", "-"),
-                self.extract_service_name(data.get("source", "-")),
-                self.extract_device_name(data.get("source", "-")),
-                self.extract_mount_point(data.get("source", "-")),
-                data.get("float_rate", "-"),
-            ]
+        headers = [
+            "历元数",
+            "50%",
+            "1δ(68%)",
+            "2δ(95%)",
+            "3δ(99%)",
+            "RMS",
+        ]
+        for header in headers:
+            c = sheet.cell(srow, col, header)
+            c.fill = fill
+            c.alignment = center_alignment
+            c.border = thin_border
+            c.font = equal_spacing_font
+            col += 1
 
-            for value in basic_data:
-                c = sheet.cell(srow, col, value)
+        # 表3>>>数据
+        srow += 1
+        tr = srow
+        for colori, return_results in enumerate(datas):
+            fname, data, df_list = return_results.values()
+            fileds = spl1.match(os.path.split(fname)[-1])
+            if fileds is None:
+                enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
+                enri = (
+                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                )
+                device_match = re.search(
+                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
+                )
+                device = device_match.group()[1:-1] if device_match else ""
+                mountp_match = re.search(
+                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
+                )
+                mountp = (
+                    mountp_match.group(1) + mountp_match.group(2)
+                    if mountp_match
+                    else ""
+                )
+            else:
+                dic = fileds.groupdict()
+                enri = dic.get("enri", "")
+                mountp = dic.get("mountp", "")
+                device = dic.get("device", "")
+
+            # 查找关键字并设置 xfill
+            xfill = next(
+                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
+            )
+
+            headers = [
+                data.get("route"),
+                self.result_date,
+                self.result_start_time,
+                self.result_end_time,
+                enri,
+                device,
+                mountp,
+                data.get("float_same_time_col_numbers"),
+                data.get("same_vfloat_precision0"),
+                data.get("same_vfloat_precision1"),
+                data.get("same_vfloat_precision2"),
+                data.get("same_vfloat_precision3"),
+                data.get("same_vfloat_precision_rms"),
+            ]
+            for index in range(len(headers)):
+                c = sheet.cell(srow, index + 1, headers[index])
+                if index >= 4:  # 从第5列开始设置颜色，前四列保持无色
+                    c.fill = xfill
                 c.alignment = center_alignment
                 c.border = thin_border
                 c.font = spacing_font
-                col += 1
+            srow += 1
+        
+        # 合并单元格
+        for xi in range(1, 5):
+            try:
+                sheet.merge_cells(
+                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
+                )
+            except:
+                pass
 
-            # 浮点解精度数据
-            float_precision_data = [
-                data.get("float_same_time_col_numbers", "-"),
-                data.get("same_hfloat_precision0", "-"),
-                data.get("same_hfloat_precision1", "-"),
-                data.get("same_hfloat_precision2", "-"),
-                data.get("same_hfloat_precision3", "-"),
-                data.get("same_vfloat_precision0", "-"),
-                data.get("same_vfloat_precision1", "-"),
-                data.get("same_vfloat_precision2", "-"),
-                data.get("same_vfloat_precision3", "-"),
-                data.get("distance_same_float_percent", "-"),
+        # 表4>>>表头 - 浮点解错误率统计
+        srow += 1
+        col = 1
+        headers = [
+            "路线",
+            "日期",
+            "开始时间(UTC)",
+            "结束时间(UTC)",
+            "服务",
+            "测试设备",
+            "挂载点",
+        ]
+        for header in headers:
+            c = sheet.cell(srow, col, header)
+            c.fill = fill
+            c.alignment = center_alignment
+            c.border = thin_border
+            c.font = equal_spacing_font
+            sheet.merge_cells(
+                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
+            )
+            col += 1
+
+        # 先设置边框，再合并单元格
+        for row in range(srow, srow + 1):
+            for col_index in range(col, col + 1):
+                sheet.cell(row, col_index).border = thin_border
+        c = sheet.cell(srow, col, "浮点解错误率统计(%)")
+        sheet.merge_cells(
+            start_row=srow, start_column=col, end_row=srow, end_column=col + 1
+        )
+        c.fill = fill
+        c.alignment = center_alignment
+        c.font = equal_spacing_font
+
+        col -= 2  # 重置列位置
+        srow += 1
+
+        headers = [
+            "水平错误率",
+            "高程错误率",
+        ]
+        for header in headers:
+            c = sheet.cell(srow, col, header)
+            c.fill = fill
+            c.alignment = center_alignment
+            c.border = thin_border
+            c.font = equal_spacing_font
+            col += 1
+
+        # 表4>>>数据
+        srow += 1
+        tr = srow
+        for colori, return_results in enumerate(datas):
+            fname, data, df_list = return_results.values()
+            fileds = spl1.match(os.path.split(fname)[-1])
+            if fileds is None:
+                enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
+                enri = (
+                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                )
+                device_match = re.search(
+                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
+                )
+                device = device_match.group()[1:-1] if device_match else ""
+                mountp_match = re.search(
+                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
+                )
+                mountp = (
+                    mountp_match.group(1) + mountp_match.group(2)
+                    if mountp_match
+                    else ""
+                )
+            else:
+                dic = fileds.groupdict()
+                enri = dic.get("enri", "")
+                mountp = dic.get("mountp", "")
+                device = dic.get("device", "")
+
+            # 查找关键字并设置 xfill
+            xfill = next(
+                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
+            )
+
+            headers = [
+                data.get("route"),
+                self.result_date,
+                self.result_start_time,
+                self.result_end_time,
+                enri,
+                device,
+                mountp,
+                data.get("distance_same_float_percent"),
+                data.get("height_same_float_percent"),
             ]
-
-            for value in float_precision_data:
-                c = sheet.cell(srow, col, value)
+            
+            for index in range(len(headers)):
+                c = sheet.cell(srow, index + 1, headers[index])
+                if index >= 4:  # 从第5列开始设置颜色，前四列保持无色
+                    c.fill = xfill
                 c.alignment = center_alignment
                 c.border = thin_border
                 c.font = spacing_font
-                # 如果是错误率，设置红色字体
-                if col == len(basic_data) + len(float_precision_data) and value != "-":
+                # 如果是错误率列且值大于10%，使用红色字体
+                if index >= 7 and headers[index] != "-":
                     try:
-                        if float(value) > 10:  # 错误率大于10%时用红色
+                        if float(headers[index]) > 10:
                             c.font = red_spacing_font
                     except:
                         pass
-                col += 1
-
             srow += 1
-
-        # 自动调整列宽
-        for col_idx, column_cells in enumerate(sheet.columns, 1):
+        
+        # 合并单元格
+        for xi in range(1, 5):
             try:
-                # 获取列的最大内容长度
-                max_length = 0
-                for cell in column_cells:
-                    if hasattr(cell, 'value') and cell.value:
-                        max_length = max(max_length, len(str(cell.value)))
-                
-                # 设置列宽
-                if max_length > 0:
-                    column_letter = chr(ord('A') + col_idx - 1)
-                    sheet.column_dimensions[column_letter].width = min(max_length + 2, 20)
-            except Exception:
-                # 如果出现任何错误，跳过这一列
-                continue
+                sheet.merge_cells(
+                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
+                )
+            except:
+                pass
 
     def extract_service_name(self, source):
         """提取服务商名称"""
