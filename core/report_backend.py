@@ -148,12 +148,17 @@ class AnalysisReport(QObject):
         a = time.time()
         # 检查是否取消操作
         self.check_cancel()
-        truth_args = (self.config.get("realfile"), datetime.datetime.strptime(self.config.get("start_time"), "%Y-%m-%d %H:%M:%S"),)
+        truth_args = (
+            self.config.get("realfile"),
+            datetime.datetime.strptime(
+                self.config.get("start_time"), "%Y-%m-%d %H:%M:%S"
+            ),
+        )
         if self.config.get("truth_data_type") == 0:
             self.truth_df = AnalysisReport.analyze_nmea_file(truth_args)
         elif (
-                self.config.get("truth_data_type") == 1
-                or self.config.get("truth_data_type") == 2
+            self.config.get("truth_data_type") == 1
+            or self.config.get("truth_data_type") == 2
         ):
             self.truth_df = AnalysisReport.analyze_float_file(
                 self.config.get("realfile"),
@@ -198,23 +203,25 @@ class AnalysisReport(QObject):
         # 释放内存
         del self.truth_df, self.test_df
         self.dests = args
-        
+
         # 处理固定解和浮点解的共同时间点
         same_time_points = None
         float_time_points = None
-        
+
         if 1 in self.config.get("report_mode") and self.config.get("data_type") == 0:
             same_time_points = self.join_df_dt()
-        
+
         # 如果选择了浮点精度模式，获取浮点解的共同时间点
         if 6 in self.config.get("report_mode") and self.config.get("data_type") == 0:
             float_time_points = self.join_df_dt_float()
-        
+
         # 将时间点添加到每个元组
         if same_time_points is not None or float_time_points is not None:
             if same_time_points is not None and float_time_points is not None:
                 # 两个都有
-                self.dests = [dest + (same_time_points, float_time_points) for dest in self.dests]
+                self.dests = [
+                    dest + (same_time_points, float_time_points) for dest in self.dests
+                ]
             elif same_time_points is not None:
                 # 只有固定解时间点
                 self.dests = [dest + (same_time_points,) for dest in self.dests]
@@ -570,9 +577,9 @@ class AnalysisReport(QObject):
         # 计算高程误差
         join_data = join_data.with_columns(
             (
-                    pl.col("alt").cast(float)
-                    - pl.col("alt_right").cast(float)
-                    - vertical_dist
+                pl.col("alt").cast(float)
+                - pl.col("alt_right").cast(float)
+                - vertical_dist
             ).alias(f"{file_name}-高程误差")
         )
 
@@ -697,9 +704,9 @@ class AnalysisReport(QObject):
                         if not same_join_df.is_empty():
                             same_join_df = same_join_df.with_columns(
                                 (
-                                        pl.col("alt").cast(float)
-                                        - pl.col("alt_right").cast(float)
-                                        - vertical_dist
+                                    pl.col("alt").cast(float)
+                                    - pl.col("alt_right").cast(float)
+                                    - vertical_dist
                                 ).alias("hei_err")
                             )
                             # 相同固定-相同的固定历元数量
@@ -713,8 +720,8 @@ class AnalysisReport(QObject):
                             # 相同固定-高程固定错误率计算
                             result["height_same_fix_percent"] = round(
                                 (
-                                        filter_hei_same_join_df.shape[0]
-                                        / result["same_time_col_numbers"]
+                                    filter_hei_same_join_df.shape[0]
+                                    / result["same_time_col_numbers"]
                                 )
                                 * 100,
                                 3,
@@ -1052,13 +1059,15 @@ class AnalysisReport(QObject):
                         if not float_join_df.is_empty():
                             float_join_df = float_join_df.with_columns(
                                 (
-                                        pl.col("alt").cast(float)
-                                        - pl.col("alt_right").cast(float)
-                                        - vertical_dist
+                                    pl.col("alt").cast(float)
+                                    - pl.col("alt_right").cast(float)
+                                    - vertical_dist
                                 ).alias("hei_err")
                             )
                             # 相同浮点-相同的浮点历元数量
-                            result["float_same_time_col_numbers"] = float_join_df.shape[0]
+                            result["float_same_time_col_numbers"] = float_join_df.shape[
+                                0
+                            ]
 
                             # 相同浮点-过滤大于高程浮点错误阈值数据
                             filter_hei_float_join_df = float_join_df.filter(
@@ -1068,8 +1077,8 @@ class AnalysisReport(QObject):
                             # 相同浮点-高程浮点错误率计算
                             result["height_same_float_percent"] = round(
                                 (
-                                        filter_hei_float_join_df.shape[0]
-                                        / result["float_same_time_col_numbers"]
+                                    filter_hei_float_join_df.shape[0]
+                                    / result["float_same_time_col_numbers"]
                                 )
                                 * 100,
                                 3,
@@ -1124,7 +1133,10 @@ class AnalysisReport(QObject):
 
                             # 相同浮点-水平浮点错误率
                             result["distance_same_float_percent"] = round(
-                                (filter_fjd.shape[0] / result["float_same_time_col_numbers"])
+                                (
+                                    filter_fjd.shape[0]
+                                    / result["float_same_time_col_numbers"]
+                                )
                                 * 100,
                                 3,
                             )
@@ -1548,7 +1560,7 @@ class AnalysisReport(QObject):
                             f"在真值筛选速度数据时为空，没有速度大于{speed}m/s 的数据，请检查真值内的速度数据是否正确！"
                         )
                 yaw_error = (
-                        pl.col("yaw").cast(float) - yaw_er - pl.col("yaw_right").cast(float)
+                    pl.col("yaw").cast(float) - yaw_er - pl.col("yaw_right").cast(float)
                 )
                 data = data.with_columns(
                     [
@@ -1687,9 +1699,9 @@ class AnalysisReport(QObject):
             )
             if not data.is_empty():
                 roll_error = (
-                        pl.col("roll").cast(float)
-                        - roll_er
-                        - pl.col("roll_right").cast(float)
+                    pl.col("roll").cast(float)
+                    - roll_er
+                    - pl.col("roll_right").cast(float)
                 )
                 data = data.with_columns(
                     [
@@ -1831,9 +1843,9 @@ class AnalysisReport(QObject):
 
                 # 俯仰角所有解
                 pitch_error = (
-                        pl.col("pitch").cast(float)
-                        - pitch_er
-                        - pl.col("pitch_right").cast(float)
+                    pl.col("pitch").cast(float)
+                    - pitch_er
+                    - pl.col("pitch_right").cast(float)
                 )
                 data = data.with_columns(
                     [
@@ -2168,7 +2180,7 @@ class AnalysisReport(QObject):
 
     @staticmethod
     def process_lose_lock_data(
-            flag, time_long, start_time, end_time, df, config, filename
+        flag, time_long, start_time, end_time, df, config, filename
     ):
         """
         计算失锁数据
@@ -6729,7 +6741,7 @@ class AnalysisReport(QObject):
         # 表头 - 基本信息
         headers = [
             "路线",
-            "日期", 
+            "日期",
             "开始时间(UTC)",
             "结束时间(UTC)",
             "服务",
@@ -6760,8 +6772,18 @@ class AnalysisReport(QObject):
         srow += 1
 
         # 浮点解精度子标题
-        precision_headers = ["历元数", "水平50%", "水平68%", "水平95%", "水平99%", 
-                           "高程50%", "高程68%", "高程95%", "高程99%", "水平错误率(%)"]
+        precision_headers = [
+            "历元数",
+            "水平50%",
+            "水平68%",
+            "水平95%",
+            "水平99%",
+            "高程50%",
+            "高程68%",
+            "高程95%",
+            "高程99%",
+            "水平错误率(%)",
+        ]
         for header in precision_headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -6786,7 +6808,7 @@ class AnalysisReport(QObject):
                 self.extract_mount_point(data.get("source", "-")),
                 data.get("float_rate", "-"),
             ]
-            
+
             for value in basic_data:
                 c = sheet.cell(srow, col, value)
                 c.alignment = center_alignment
@@ -6825,9 +6847,21 @@ class AnalysisReport(QObject):
             srow += 1
 
         # 自动调整列宽
-        for column_cells in sheet.columns:
-            length = max(len(str(cell.value)) for cell in column_cells if cell.value)
-            sheet.column_dimensions[column_cells[0].column_letter].width = min(length + 2, 20)
+        for col_idx, column_cells in enumerate(sheet.columns, 1):
+            try:
+                # 获取列的最大内容长度
+                max_length = 0
+                for cell in column_cells:
+                    if hasattr(cell, 'value') and cell.value:
+                        max_length = max(max_length, len(str(cell.value)))
+                
+                # 设置列宽
+                if max_length > 0:
+                    column_letter = chr(ord('A') + col_idx - 1)
+                    sheet.column_dimensions[column_letter].width = min(max_length + 2, 20)
+            except Exception:
+                # 如果出现任何错误，跳过这一列
+                continue
 
     def extract_service_name(self, source):
         """提取服务商名称"""
@@ -7203,10 +7237,10 @@ class AnalysisReport(QObject):
             print("开始组合多个数据图像！")
             for err_name, fig in grouped_figs.items():
                 with open(
-                        os.path.join(
-                            os.path.split(self.config["realfile"])[0], f"{err_name}.html"
-                        ),
-                        "w",
+                    os.path.join(
+                        os.path.split(self.config["realfile"])[0], f"{err_name}.html"
+                    ),
+                    "w",
                 ) as f:
                     f.write(fig.to_html(full_html=False, include_plotlyjs="cdn"))
 
@@ -7224,12 +7258,12 @@ class AnalysisReport(QObject):
         """
         # 选择颜色
         plotly_colors = (
-                px.colors.qualitative.Plotly
-                + px.colors.qualitative.Set1
-                + px.colors.qualitative.Set2
-                + px.colors.qualitative.Set3
-                + px.colors.qualitative.Pastel1
-                + px.colors.qualitative.Pastel2
+            px.colors.qualitative.Plotly
+            + px.colors.qualitative.Set1
+            + px.colors.qualitative.Set2
+            + px.colors.qualitative.Set3
+            + px.colors.qualitative.Pastel1
+            + px.colors.qualitative.Pastel2
         )
         line_color = plotly_colors[color_index % len(plotly_colors)]
 
@@ -7385,12 +7419,12 @@ class AnalysisReport(QObject):
             # 匹配正常的GGA和RMC
             # print('未匹配到特殊格式GGA')
             gga_rmc_match = (
-                    b"\r\n".join(
-                        re.compile(
-                            rb"\$?\w{2}GGA,[\w,.-]*?\*\w+|\$?\w{2}RMC,[\w,.-]*?\*\w+"
-                        ).findall(content)
-                    )
-                    + b"\r\n"
+                b"\r\n".join(
+                    re.compile(
+                        rb"\$?\w{2}GGA,[\w,.-]*?\*\w+|\$?\w{2}RMC,[\w,.-]*?\*\w+"
+                    ).findall(content)
+                )
+                + b"\r\n"
             )
 
         dratt_match = re.compile(rb"\$DRATT[^\r\n]*").findall(content)
@@ -7405,9 +7439,9 @@ class AnalysisReport(QObject):
         for raw, msg in nmr:
             try:
                 if (
-                        msg is None
-                        or (not hasattr(msg, "time"))
-                        or (not isinstance(msg.time, datetime.time))
+                    msg is None
+                    or (not hasattr(msg, "time"))
+                    or (not isinstance(msg.time, datetime.time))
                 ):
                     continue
                 if msg.msgID == "GGA":
@@ -7435,7 +7469,7 @@ class AnalysisReport(QObject):
                         )
                 if msg.msgID == "RMC":
                     if isinstance(msg.date, datetime.date) and isinstance(
-                            msg.time, datetime.time
+                        msg.time, datetime.time
                     ):
                         # if msg.date != left_time.date():
                         #     left_time = left_time.replace(year=msg.date.year, month=msg.date.month, day=msg.date.day)
@@ -7579,9 +7613,9 @@ class AnalysisReport(QObject):
         # 对总表进行处理
         mix_df = mix_df.with_columns(
             (
-                    left_time.strftime("%Y-%m-%d")
-                    + " "
-                    + pl.col("time").map_elements(lambda x: x.strftime("%H:%M:%S.%f"))
+                left_time.strftime("%Y-%m-%d")
+                + " "
+                + pl.col("time").map_elements(lambda x: x.strftime("%H:%M:%S.%f"))
             ).alias("dt")
         )
         mix_df = mix_df.with_columns(
@@ -7615,7 +7649,7 @@ class AnalysisReport(QObject):
             chunk_size = file_size // counts
             chunks = []
             with mmap.mmap(
-                    file.fileno(), length=0, access=mmap.ACCESS_READ
+                file.fileno(), length=0, access=mmap.ACCESS_READ
             ) as mmapped_file:
                 for i in range(counts):
                     start = i * chunk_size
@@ -7722,8 +7756,8 @@ class AnalysisReport(QObject):
                     )
                     .alias("dt"),
                     (
-                            pl.col("ev").cast(pl.Float64) ** 2
-                            + pl.col("nv").cast(pl.Float64) ** 2
+                        pl.col("ev").cast(pl.Float64) ** 2
+                        + pl.col("nv").cast(pl.Float64) ** 2
                     )
                     .sqrt()
                     .alias("spd"),
@@ -8313,13 +8347,13 @@ class DimensionAnalysisReport(QObject):
 
                         # 检查文件名是否符合要求
                         if (
-                                file.endswith(".txt")
-                                or file.endswith(".nmea")
-                                or file.endswith(".NMEA")
+                            file.endswith(".txt")
+                            or file.endswith(".nmea")
+                            or file.endswith(".NMEA")
                         ):
                             if any(
-                                    keyword.upper() in file.upper()
-                                    for keyword in service_mode_list
+                                keyword.upper() in file.upper()
+                                for keyword in service_mode_list
                             ) and any(
                                 keyword.upper() in file.upper()
                                 for keyword in device_mode_list
@@ -8376,7 +8410,7 @@ class DimensionAnalysisReport(QObject):
 
                 # 只处理二级子文件夹
                 if (
-                        root.count(os.sep) == folder_path.count(os.sep) + 1
+                    root.count(os.sep) == folder_path.count(os.sep) + 1
                 ):  # 确保是二级子文件夹
 
                     # 检查是否有 Excel 文件
@@ -8453,7 +8487,7 @@ class DimensionAnalysisReport(QObject):
                     for file in files:
                         # 检查文件名是否符合要求
                         if file.endswith(".txt") and any(
-                                keyword in file for keyword in ["真值"]
+                            keyword in file for keyword in ["真值"]
                         ):
                             file_path = os.path.join(root, file)
 
@@ -8492,9 +8526,9 @@ class DimensionAnalysisReport(QObject):
 
                 # 检查路径和时间是否匹配
                 if (
-                        os.path.dirname(test_file_path) == os.path.dirname(truth_file_path)
-                        and test_start_time == truth_start_time
-                        and test_end_time == truth_end_time
+                    os.path.dirname(test_file_path) == os.path.dirname(truth_file_path)
+                    and test_start_time == truth_start_time
+                    and test_end_time == truth_end_time
                 ):
                     # 如果匹配，将真值数据添加到测试文件字典中
                     test_file["truth_df"] = truth_file["df"]
@@ -8556,8 +8590,8 @@ class DimensionAnalysisReport(QObject):
                 mix_df_list = []
                 for data_dict in test_list:
                     if (
-                            service == data_dict["service"]
-                            and device == data_dict["device"]
+                        service == data_dict["service"]
+                        and device == data_dict["device"]
                     ):
                         test_df_list.append(data_dict["df"])
                         mix_df_list.append(data_dict["join_df"])
@@ -8775,7 +8809,7 @@ def mix_test_df_and_truth_df(data_dict):
     truth_df = data_dict["truth_df"]
 
     if (test_df is not None and not test_df.is_empty()) and (
-            truth_df is not None and not truth_df.is_empty()
+        truth_df is not None and not truth_df.is_empty()
     ):
         truth_df = truth_df.rename(
             {
@@ -8832,12 +8866,12 @@ def file_to_polars_df(args):
         raise Exception(f"{file_path}文件读取异常，请检查文件内容！")
     try:
         gga_rmc_match = (
-                b"\r\n".join(
-                    re.compile(
-                        rb"\$?\w{2}GGA,[\w,.-]*?\*\w+|\$?\w{2}RMC,[\w,.-]*?\*\w+"
-                    ).findall(content)
-                )
-                + b"\r\n"
+            b"\r\n".join(
+                re.compile(
+                    rb"\$?\w{2}GGA,[\w,.-]*?\*\w+|\$?\w{2}RMC,[\w,.-]*?\*\w+"
+                ).findall(content)
+            )
+            + b"\r\n"
         )
         gga_rmc_match_io = BytesIO(gga_rmc_match)
         nmr = NMEAReader(
@@ -8849,9 +8883,9 @@ def file_to_polars_df(args):
         )
         for raw, msg in nmr:
             if (
-                    msg is None
-                    or (not hasattr(msg, "time"))
-                    or (not isinstance(msg.time, datetime.time))
+                msg is None
+                or (not hasattr(msg, "time"))
+                or (not isinstance(msg.time, datetime.time))
             ):
                 continue
             if msg.msgID == "GGA":
@@ -8868,7 +8902,7 @@ def file_to_polars_df(args):
                     )
             if msg.msgID == "RMC":
                 if isinstance(msg.date, datetime.date) and isinstance(
-                        msg.time, datetime.time
+                    msg.time, datetime.time
                 ):
                     rmctime = msg.time
                     cog = msg.cog
@@ -8902,9 +8936,9 @@ def file_to_polars_df(args):
 
         mix_df = mix_df.with_columns(
             (
-                    date
-                    + " "
-                    + pl.col("time").map_elements(lambda x: x.strftime("%H:%M:%S.%f"))
+                date
+                + " "
+                + pl.col("time").map_elements(lambda x: x.strftime("%H:%M:%S.%f"))
             ).alias("dt")
         )
         mix_df = mix_df.with_columns(
@@ -9033,7 +9067,7 @@ def calculate_enu_error(x):
     # 计算天向误差
     up_error = enu_diff[2]
     # 计算水平误差
-    dis_error = math.sqrt(east_error ** 2 + north_error ** 2)
+    dis_error = math.sqrt(east_error**2 + north_error**2)
     if angle_degrees is None:
         x_err = None
         y_err = None
