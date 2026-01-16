@@ -11,7 +11,21 @@ class AuthChecker:
 
     # 在这里写死授权的电脑UUID列表
     AUTHORIZED_CODES = [
-        "20230309-6449-7D18-8EFE-64497D188F02",  # 杨阳电脑
+        "20230309-6449-7D18-8EFE-64497D188F02",  # 杨阳
+        "E0D201A9-7A6F-11EC-810F-E4A8DFACFD04",  # 王峥
+        "0EACE5A5-682A-11EB-810A-7C8AE16A32A9",  # 宋义臣1
+        "46989CB1-16AF-11EC-810D-7C8AE19FC813",  # 宋义臣2
+        "BB3761CC-209C-11B2-A85C-F4A47C025C12",  # 宋义臣3
+        "6E019547-FA87-11EA-80E7-5405DB6EB8D9",  # 刘颖慧
+        "BAA3776A-7F37-11EC-810F-E4A8DFAF2924",  # 生婷婷
+        "6E019822-FA87-11EA-80E7-5405DB6EBBB4",  # 赵达1
+        "BDBD5B78-7A56-11EC-810F-E4A8DFACF44D",  # 赵达2
+        "B5E6FAE5-A651-11EB-810A-7C8AE17D28D0",  # 郭宇帅
+        "218077E3-6E0E-11EC-810F-E4A8DFA6BC85",  # 王鹏
+        "DB1FAB2B-FF1E-11EB-810C-7C8AE195D8C1",  # 李兔兔
+        "E0D20793-7A6F-11EC-810F-E4A8DFACFC57",  # 孟广东
+        "B5E6FAE5-A651-11EB-810A-7C8AE17D28D0",  # 秦征
+        "E0D20793-7A6F-11EC-810F-E4A8DFACFC57",  # 孟广东
     ]
 
     @staticmethod
@@ -21,12 +35,7 @@ class AuthChecker:
             if platform.system() == "Windows":
                 try:
                     # 方法1：获取Windows机器GUID
-                    result = subprocess.run(
-                        ["wmic", "csproduct", "get", "UUID"],
-                        capture_output=True,
-                        text=True,
-                        check=True,
-                    )
+                    result = subprocess.run(["wmic", "csproduct", "get", "UUID"], capture_output=True, text=True, check=True)
                     lines = result.stdout.strip().split("\n")
 
                     # 查找非空的UUID行
@@ -38,10 +47,7 @@ class AuthChecker:
                             break
 
                     # 如果获取到有效的UUID就使用它
-                    if machine_uuid and machine_uuid.lower() not in [
-                        "",
-                        "ffffffff-ffff-ffff-ffff-ffffffffffff",
-                    ]:
+                    if machine_uuid and machine_uuid.lower() not in ["", "ffffffff-ffff-ffff-ffff-ffffffffffff"]:
                         return machine_uuid
 
                 except Exception:
@@ -88,10 +94,7 @@ class AuthChecker:
         msg_box.setWindowTitle("软件授权验证")
         msg_box.setIcon(QMessageBox.Icon.Critical)
         msg_box.setText("软件授权验证失败")
-        msg_box.setInformativeText(
-            f"此软件只能在授权的电脑上运行。\n\n"
-            f"如需获取使用授权，请联系软件开发者。"
-        )
+        msg_box.setInformativeText(f"此软件只能在授权的电脑上运行。\n\n" f"如需获取使用授权，请联系软件开发者。")
         msg_box.setStandardButtons(QMessageBox.StandardButton.Ok)
         msg_box.setWindowFlags(Qt.WindowType.WindowStaysOnTopHint)
         return msg_box.exec()

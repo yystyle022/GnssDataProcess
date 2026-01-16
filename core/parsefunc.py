@@ -59,7 +59,7 @@ def parse_xml(file_path):
                             "geoidal_separation_units": '',
                             "age_of_differential": '',
                             "differential_reference": '',
-                            'roll': ''
+                            'roll': '',
                         }
                         for coordinates_elem in pl:
                             # print(coordinates_elem)
@@ -91,11 +91,7 @@ def parse_xml(file_path):
 
 
 def pack_kml(data, filename, st=None, index=0):
-    colors = {
-        '1': 'FF000000',
-        '5': 'FF0000FF',
-        '4': 'FFFF0000',
-    }
+    colors = {'1': 'FF000000', '5': 'FF0000FF', '4': 'FFFF0000'}
     kml = simplekml.Kml()
     kml.document.name = filename
 
@@ -161,7 +157,7 @@ def transform_xyz(data, filename):
                 "geoidal_separation_units": '',
                 "age_of_differential": '',
                 "differential_reference": '',
-                'roll': ''
+                'roll': '',
             }
             points.append(poi)
             f.write(f'{x} {y} {z}\r\n')
@@ -178,23 +174,25 @@ def parse_ana(filename):
             x, y, z = float(x), float(y), float(z)
             x, y = mercator(x, y, inverse=True)
 
-            data.append({
-                "time": '',
-                "latitude": x,
-                "latitude_direction": "N" if x > 0 else "S",
-                "longitude": y,
-                "longitude_direction": "E" if y > 0 else "W",
-                "fix_quality": '0',
-                "satellites": '0',
-                "horizontal_dilution": '0',
-                "altitude": z,
-                "altitude_units": '0',
-                "geoidal_separation": '0',
-                "geoidal_separation_units": '0',
-                "age_of_differential": '0',
-                "differential_reference": '0',
-                'roll': '0'
-            })
+            data.append(
+                {
+                    "time": '',
+                    "latitude": x,
+                    "latitude_direction": "N" if x > 0 else "S",
+                    "longitude": y,
+                    "longitude_direction": "E" if y > 0 else "W",
+                    "fix_quality": '0',
+                    "satellites": '0',
+                    "horizontal_dilution": '0',
+                    "altitude": z,
+                    "altitude_units": '0',
+                    "geoidal_separation": '0',
+                    "geoidal_separation_units": '0',
+                    "age_of_differential": '0',
+                    "differential_reference": '0',
+                    'roll': '0',
+                }
+            )
 
     return data
 
@@ -202,16 +200,23 @@ def parse_ana(filename):
 def to_float_file(data, filename):
     with open(filename + '.txt', 'w', encoding='utf8') as f:
         for p in data:
-            f.write('  '.join((f"{p.get('gps_time'):.3f}" if isinstance(p.get('dt'), datetime.datetime) else 'None',
-                               f"{float(p['lat']):.9f}" if p.get('lat') is not None else 'None',
-                               f"{float(p['lon']):.9f}" if p.get('lon') is not None else 'None',
-                               f"{float(p['alt']):.3f}" if p.get('alt') is not None else 'None',
-                               f"{float(p['ev']):.3f}" if p.get('ev') is not None else 'None',
-                               f"{float(p['nv']):.3f}" if p.get('nv') is not None else 'None',
-                               f"{float(p['dv']):.3f}" if p.get('dv') is not None else 'None',
-                               f"{float(p['pitch']):.3f}" if p.get('pitch') is not None else 'None',
-                               f"{float(p['roll']):.3f}" if p.get('roll') is not None else 'None',
-                               f"{float(p['yaw']):.3f}" if p.get('yaw') is not None else 'None')) + '\r')
+            f.write(
+                '  '.join(
+                    (
+                        f"{p.get('gps_time'):.3f}" if isinstance(p.get('dt'), datetime.datetime) else 'None',
+                        f"{float(p['lat']):.9f}" if p.get('lat') is not None else 'None',
+                        f"{float(p['lon']):.9f}" if p.get('lon') is not None else 'None',
+                        f"{float(p['alt']):.3f}" if p.get('alt') is not None else 'None',
+                        f"{float(p['ev']):.3f}" if p.get('ev') is not None else 'None',
+                        f"{float(p['nv']):.3f}" if p.get('nv') is not None else 'None',
+                        f"{float(p['dv']):.3f}" if p.get('dv') is not None else 'None',
+                        f"{float(p['pitch']):.3f}" if p.get('pitch') is not None else 'None',
+                        f"{float(p['roll']):.3f}" if p.get('roll') is not None else 'None',
+                        f"{float(p['yaw']):.3f}" if p.get('yaw') is not None else 'None',
+                    )
+                )
+                + '\r'
+            )
     return
 
 
@@ -235,9 +240,9 @@ def to_gga_file(point_data, filename):
             p = p.copy()
             p['lat'] = sd_to_dm(p.get('lat', 0))[1:]
             p['lon'] = sd_to_dm(p.get('lon', 0))
-            gga = f'$GNGGA,{p.get("time", "")},{p.get("lat", "")},{p.get("latitude_direction", "N")},{p.get("lon", "")},{p.get("longitude_direction", "E")},{p.get("fix_quality", 1)},{p.get("numSv", "0")},{p.get("hdop", 0.00)},{p.get("alt", "")},M,{p.get("alt_error", 0.00)},M,{p.get("diffage", "0")},0004'
+            gga = f'$GNGGA,{p.get("time") or ""},{p.get("lat") or ""},{p.get("latitude_direction") or "N"},{p.get("lon") or ""},{p.get("longitude_direction") or "E"},{p.get("fix_quality") or 1},{p.get("numSv") or "0"},{p.get("hdop") or 0.00},{p.get("alt") or ""},M,{p.get("alt_error") or 0.00},M,{p.get("diffage") or 0.0},0004'
             gga = gen_validate_code(gga)
-            rmc = f'$GNRMC,{p.get("time", "")},A,{p.get("lat", "")},{p.get("latitude_direction", "N")},{p.get("lon", "")},{p.get("longitude_direction", "E")},{format_float(p.get("jie_spd"))},{format_float(p.get("heading", p.get("yaw", "")))},{p.get("date", "")},0.0,E,A'
+            rmc = f'$GNRMC,{p.get("time") or ""},A,{p.get("lat") or ""},{p.get("latitude_direction") or "N"},{p.get("lon") or ""},{p.get("longitude_direction") or "E"},{format_float(p.get("jie_spd"))},{format_float(p.get("heading", p.get("yaw", "")))},{p.get("date") or ""},0.0,E,A'
             rmc = gen_validate_code(rmc)
             f.write(gga)
             f.write(rmc)
@@ -258,9 +263,9 @@ def ei_log_to_gga_file(point_data, filename):
                     p = p.copy()
                     p['lat'] = sd_to_dm(p.get('lat', 0))[1:]
                     p['lon'] = sd_to_dm(p.get('lon', 0))
-                    gga = f'$GNGGA,{p.get("time", "")},{p.get("lat", "")},{p.get("latitude_direction", "N")},{p.get("lon", "")},{p.get("longitude_direction", "E")},{p.get("fix_quality", 1)},{p.get("numSv", "0")},{p.get("hdop", 0.00)},{p.get("alt", "")},M,{p.get("alt_error", 0.00)},M,{p.get("diffage", "0")},0004'
+                    gga = f'$GNGGA,{p.get("time") or ""},{p.get("lat") or ""},{p.get("latitude_direction") or "N"},{p.get("lon") or ""},{p.get("longitude_direction") or "E"},{p.get("fix_quality") or 1},{p.get("numSv") or "0"},{p.get("hdop") or 0.00},{p.get("alt") or ""},M,{p.get("alt_error") or 0.00},M,{p.get("diffage") or 0.0},0004'
                     gga = gen_validate_code(gga)
-                    rmc = f'$GNRMC,{p.get("time", "")},A,{p.get("lat", "")},{p.get("latitude_direction", "N")},{p.get("lon", "")},{p.get("longitude_direction", "E")},{format_float(p.get("jie_spd"))},{format_float(p.get("heading", p.get("yaw", "")))},{p.get("date", "")},0.0,E,A'
+                    rmc = f'$GNRMC,{p.get("time") or ""},A,{p.get("lat") or ""},{p.get("latitude_direction") or "N"},{p.get("lon") or ""},{p.get("longitude_direction") or "E"},{format_float(p.get("jie_spd"))},{format_float(p.get("heading", p.get("yaw", "")))},{p.get("date") or ""},0.0,E,A'
                     rmc = gen_validate_code(rmc)
                     f.write(gga)
                     f.write(rmc)
@@ -270,30 +275,14 @@ def ei_log_to_gga_file(point_data, filename):
 def to_lntlath_file(data, filename):
     with open(filename + '.lntlath', 'w', encoding='utf8') as f:
         for p in data:
-            f.write('\t'.join(
-                (
-                    str(p.get('time', '')),
-                    str(p.get('longitude', '')),
-                    str(p.get('latitude', '')),
-                    str(p.get('altitude', '')),
-
-                )
-            ) + '\r\n')
+            f.write('\t'.join((str(p.get('time', '')), str(p.get('longitude', '')), str(p.get('latitude', '')), str(p.get('altitude', '')))) + '\r\n')
     return filename + '.lntlath'
 
 
 def to_latlnth_file(data, filename):
     with open(filename + '.latlnth', 'w', encoding='utf8') as f:
         for p in data:
-            f.write('\t'.join(
-                (
-                    str(p.get('time', '')),
-                    str(p.get('latitude', '')),
-                    str(p.get('longitude', '')),
-                    str(p.get('altitude', '')),
-
-                )
-            ) + '\r\n')
+            f.write('\t'.join((str(p.get('time', '')), str(p.get('latitude', '')), str(p.get('longitude', '')), str(p.get('altitude', '')))) + '\r\n')
     return filename + '.latlnth'
 
 

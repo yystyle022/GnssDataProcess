@@ -1,0 +1,15 @@
+[tool.black]
+line-length = 300
+skip-string-normalization = true
+skip-magic-trailing-comma = true
+
+[tool.isort]
+profile = "black"
+line_length = 300
+
+[tool.flake8]
+max-line-length = 300
+ignore = ["E501", "W503"]
+
+[tool.pylint.format]
+max-line-length = 300

@@ -16,10 +16,7 @@ from core.recordlog import ReacordLog
 from multiprocessing import Process
 from core.utils import gen_ntriplogin, gga_ewc, STATE_D
 
-logging.basicConfig(
-    format="%(asctime)s - %(filename)s - %(funcName)s - %(levelname)s - %(lineno)d - %(message)s",
-    level=getattr(logging, LOGGIN_LEVEL),
-)
+logging.basicConfig(format="%(asctime)s - %(filename)s - %(funcName)s - %(levelname)s - %(lineno)d - %(message)s", level=getattr(logging, LOGGIN_LEVEL))
 
 # 存储设备优先级信息的全局字典
 device_priorities = {}
@@ -115,15 +112,7 @@ class NetworkMonitor:
 
     def get_network_status(self):
         """获取网络状态信息"""
-        return {
-            "is_available": self.is_network_available,
-            "consecutive_failures": self.consecutive_failures,
-            "last_success_time": self.last_success_time,
-            "network_down_time": self.network_down_time,
-            "down_duration": (
-                time.time() - self.network_down_time if self.network_down_time else 0
-            ),
-        }
+        return {"is_available": self.is_network_available, "consecutive_failures": self.consecutive_failures, "last_success_time": self.last_success_time, "network_down_time": self.network_down_time, "down_duration": (time.time() - self.network_down_time if self.network_down_time else 0)}
 
 
 class MemoryMonitor:
@@ -184,11 +173,7 @@ class UnifiedHighPerformanceReader:
         self.logger = logger
         self.mode = mode  # "serial" 或 "network"
         self.data_queue = Queue(maxsize=device_config["thread_queue_size"])
-        self.rtcm_queue = (
-            Queue(maxsize=device_config["thread_queue_size"])
-            if mode == "network"
-            else None
-        )
+        self.rtcm_queue = Queue(maxsize=device_config["thread_queue_size"]) if mode == "network" else None
         self.device_port = None
         self.network_reader = None
         self.network_writer = None
@@ -264,9 +249,9 @@ class UnifiedHighPerformanceReader:
             self.main_loop = main_loop
             self.network_error_count = 0
             self.last_network_data_time = time.time()
-            
+
             # 重置读取锁，防止旧的锁状态影响新的连接
-            if hasattr(self, '_read_lock'):
+            if hasattr(self, "_read_lock"):
                 self._read_lock = threading.Lock()
 
             # 重新创建RTCM队列
@@ -274,16 +259,14 @@ class UnifiedHighPerformanceReader:
                 self.rtcm_queue = Queue(maxsize=self.device_config["thread_queue_size"])
 
             # 启动RTCM读取线程
-            if network_reader and not any(
-                "rtcm" in str(t._target) for t in self.threads if hasattr(t, "_target")
-            ):
+            if network_reader and not any("rtcm" in str(t._target) for t in self.threads if hasattr(t, "_target")):
                 # 确保没有正在运行的RTCM线程
                 rtcm_threads = [t for t in self.threads if hasattr(t, "_target") and "rtcm" in str(t._target)]
                 for t in rtcm_threads:
                     if t.is_alive():
                         self.sync_logger.info("已有RTCM线程运行，不重复创建")
                         return
-                
+
                 # 创建新的RTCM线程
                 self.sync_logger.info("创建新的RTCM读取线程")
                 rtcm_thread = Thread(target=self._rtcm_read_thread, daemon=True)
@@ -374,9 +357,7 @@ class UnifiedHighPerformanceReader:
             try:
                 import ctypes
 
-                ctypes.windll.kernel32.SetThreadPriority(
-                    ctypes.windll.kernel32.GetCurrentThread(), 1
-                )
+                ctypes.windll.kernel32.SetThreadPriority(ctypes.windll.kernel32.GetCurrentThread(), 1)
             except:
                 pass
 
@@ -405,10 +386,7 @@ class UnifiedHighPerformanceReader:
                     continue
 
                 try:
-                    if (
-                        hasattr(self.device_port, "is_open")
-                        and not self.device_port.is_open
-                    ):
+                    if hasattr(self.device_port, "is_open") and not self.device_port.is_open:
                         self.sync_logger.warning("串口已关闭")
                         break
 
@@ -444,9 +422,7 @@ class UnifiedHighPerformanceReader:
                         # 如果长时间没有数据，检查是否有未处理的缓冲区数据
                         if no_data_count > max_no_data_count:
                             if data_buffer:
-                                self.sync_logger.debug(
-                                    f"处理延迟数据: {len(data_buffer)} 字节"
-                                )
+                                self.sync_logger.debug(f"处理延迟数据: {len(data_buffer)} 字节")
                                 self._process_device_data(bytes(data_buffer))
                                 data_buffer.clear()
                             no_data_count = 0
@@ -466,9 +442,7 @@ class UnifiedHighPerformanceReader:
                         self.sync_logger.error(f"设备读取错误过多: {e}")
                         break
                     elif self.error_count % 10 == 1:  # 每10次错误记录一次
-                        self.sync_logger.warning(
-                            f"设备读取错误 (第{self.error_count}次): {e}"
-                        )
+                        self.sync_logger.warning(f"设备读取错误 (第{self.error_count}次): {e}")
                     time.sleep(0.01)
 
             except Exception as e:
@@ -496,7 +470,7 @@ class UnifiedHighPerformanceReader:
         max_consecutive_timeouts = 10  # 最大连续超时次数
         last_warning_time = 0  # 上次警告时间
         warning_interval = 5.0  # 警告间隔（秒）
-        
+
         # 添加读取锁，防止并发读取导致错误
         self._read_lock = threading.Lock()
 
@@ -509,10 +483,7 @@ class UnifiedHighPerformanceReader:
 
                 # 检查连接是否已关闭或无效
                 try:
-                    if (
-                        hasattr(self.network_reader, "at_eof")
-                        and self.network_reader.at_eof()
-                    ):
+                    if hasattr(self.network_reader, "at_eof") and self.network_reader.at_eof():
                         self.sync_logger.debug("网络连接已EOF，停止读取")
                         return None
                 except Exception:
@@ -524,13 +495,7 @@ class UnifiedHighPerformanceReader:
                     # 使用更长的超时时间避免频繁超时导致数据丢失
                     # 网络数据流可能有间歇，0.1秒太短
                     network_timeout = 1.0  # 增加到1秒
-                    future = asyncio.run_coroutine_threadsafe(
-                        asyncio.wait_for(
-                            self.network_reader.read(self.device_config["read_size"]),
-                            timeout=network_timeout,
-                        ),
-                        self.main_loop,
-                    )
+                    future = asyncio.run_coroutine_threadsafe(asyncio.wait_for(self.network_reader.read(self.device_config["read_size"]), timeout=network_timeout), self.main_loop)
                     return future.result(timeout=network_timeout + 0.2)
             except concurrent.futures.TimeoutError:
                 return None
@@ -559,9 +524,7 @@ class UnifiedHighPerformanceReader:
         while self.running and not self.stop_event.is_set():
             try:
                 # 减少连接状态检查频率，避免过度检查影响性能
-                connection_check_counter = (
-                    getattr(self, "_connection_check_counter", 0) + 1
-                )
+                connection_check_counter = getattr(self, "_connection_check_counter", 0) + 1
                 self._connection_check_counter = connection_check_counter
 
                 # 只在必要时检查网络连接状态
@@ -573,9 +536,7 @@ class UnifiedHighPerformanceReader:
                         invalid_count = getattr(self, "_invalid_count", 0) + 1
                         self._invalid_count = invalid_count
                         if invalid_count > 10:  # 5秒
-                            self.sync_logger.info(
-                                "网络连接长时间无效，RTCM读取线程退出"
-                            )
+                            self.sync_logger.info("网络连接长时间无效，RTCM读取线程退出")
                             break
                         continue
                     else:
@@ -584,16 +545,10 @@ class UnifiedHighPerformanceReader:
 
                     # 检查连接是否已关闭
                     try:
-                        if (
-                            hasattr(self.network_writer, "is_closing")
-                            and self.network_writer.is_closing()
-                        ):
+                        if hasattr(self.network_writer, "is_closing") and self.network_writer.is_closing():
                             self.sync_logger.info("网络写入器已关闭，RTCM读取线程退出")
                             break
-                        if (
-                            hasattr(self.network_reader, "at_eof")
-                            and self.network_reader.at_eof()
-                        ):
+                        if hasattr(self.network_reader, "at_eof") and self.network_reader.at_eof():
                             self.sync_logger.info("网络读取器已EOF，RTCM读取线程退出")
                             break
                     except Exception:
@@ -603,17 +558,13 @@ class UnifiedHighPerformanceReader:
 
                 # 使用线程池执行器来避免阻塞，但增加超时时间
                 try:
-                    data = executor.submit(sync_read).result(
-                        timeout=1.2
-                    )  # 增加超时时间
+                    data = executor.submit(sync_read).result(timeout=1.2)  # 增加超时时间
                 except concurrent.futures.TimeoutError:
                     consecutive_timeouts += 1
                     if consecutive_timeouts > max_consecutive_timeouts:
                         current_time = time.time()
                         if current_time - last_warning_time > warning_interval:
-                            self.sync_logger.warning(
-                                f"网络读取连续超时 {consecutive_timeouts} 次，可能网络断开"
-                            )
+                            self.sync_logger.warning(f"网络读取连续超时 {consecutive_timeouts} 次，可能网络断开")
                             last_warning_time = current_time
                         self.network_error_count += 1
                         consecutive_timeouts = 0
@@ -631,10 +582,7 @@ class UnifiedHighPerformanceReader:
                         try:
                             # 减少串口状态检查频率
                             if connection_check_counter % 50 == 0:  # 每50次循环检查一次
-                                if (
-                                    hasattr(self.device_port, "is_open")
-                                    and not self.device_port.is_open
-                                ):
+                                if hasattr(self.device_port, "is_open") and not self.device_port.is_open:
                                     self.sync_logger.warning("串口已关闭，跳过RTCM写入")
                                     continue
 
@@ -658,23 +606,15 @@ class UnifiedHighPerformanceReader:
                             current_time = time.time()
 
                             # 如果是权限错误，可能是串口被占用或设备断开
-                            if (
-                                "拒绝访问" in str(e)
-                                or "设备不识别" in str(e)
-                                or "WriteFile failed" in str(e)
-                            ):
+                            if "拒绝访问" in str(e) or "设备不识别" in str(e) or "WriteFile failed" in str(e):
                                 # 减少错误日志频率，每10次错误记录一次
                                 if self.serial_write_error_count % 10 == 1:
-                                    self.sync_logger.warning(
-                                        f"串口可能被占用或设备断开 (错误计数: {self.serial_write_error_count}): {e}"
-                                    )
+                                    self.sync_logger.warning(f"串口可能被占用或设备断开 (错误计数: {self.serial_write_error_count}): {e}")
 
                                 # 连续出错超过50次则暂停写入
                                 if self.serial_write_error_count > 50:
                                     if not self.serial_write_paused:
-                                        self.sync_logger.error(
-                                            "RTCM写入错误过多，暂停写入30秒，等待设备恢复"
-                                        )
+                                        self.sync_logger.error("RTCM写入错误过多，暂停写入30秒，等待设备恢复")
                                         self.serial_write_paused = True
                                         self.last_serial_error_time = current_time
 
@@ -713,9 +653,7 @@ class UnifiedHighPerformanceReader:
                     elif not hasattr(self, "_last_rtcm_flush_time"):
                         self._last_rtcm_flush_time = current_time
                         should_flush = True
-                    elif (
-                        current_time - self._last_rtcm_flush_time > 0.5
-                    ):  # 500ms强制写入
+                    elif current_time - self._last_rtcm_flush_time > 0.5:  # 500ms强制写入
                         should_flush = True
 
                     if should_flush and self.rtcm_queue and not self.rtcm_queue.full():
@@ -730,9 +668,7 @@ class UnifiedHighPerformanceReader:
                     if consecutive_timeouts > max_consecutive_timeouts:
                         current_time = time.time()
                         if current_time - last_warning_time > warning_interval:
-                            self.sync_logger.warning(
-                                f"网络数据流可能中断，连续超时 {consecutive_timeouts} 次"
-                            )
+                            self.sync_logger.warning(f"网络数据流可能中断，连续超时 {consecutive_timeouts} 次")
                             last_warning_time = current_time
                         self.network_error_count += 1
                         consecutive_timeouts = 0
@@ -785,9 +721,7 @@ class UnifiedHighPerformanceReader:
             return None
         try:
             loop = asyncio.get_event_loop()
-            return await loop.run_in_executor(
-                None, lambda: self.data_queue.get(timeout=timeout)
-            )
+            return await loop.run_in_executor(None, lambda: self.data_queue.get(timeout=timeout))
         except:
             return None
 
@@ -797,9 +731,7 @@ class UnifiedHighPerformanceReader:
             return None
         try:
             loop = asyncio.get_event_loop()
-            return await loop.run_in_executor(
-                None, lambda: self.rtcm_queue.get(timeout=timeout)
-            )
+            return await loop.run_in_executor(None, lambda: self.rtcm_queue.get(timeout=timeout))
         except:
             return None
 
@@ -826,10 +758,7 @@ class UnifiedHighPerformanceReader:
         if self.mode == "network" and self.network_writer:
             try:
                 # 检查连接是否有效
-                if (
-                    hasattr(self.network_writer, "is_closing")
-                    and self.network_writer.is_closing()
-                ):
+                if hasattr(self.network_writer, "is_closing") and self.network_writer.is_closing():
                     self.sync_logger.debug("网络连接已关闭，跳过GGA发送")
                     return False
 
@@ -918,13 +847,7 @@ class UnifiedHighPerformanceReader:
             return {"status": "no_port", "message": "无串口连接"}
 
         try:
-            port_info = {
-                "port": self.device_port.port,
-                "baudrate": self.device_port.baudrate,
-                "is_open": self.device_port.is_open,
-                "timeout": self.device_port.timeout,
-                "write_timeout": self.device_port.write_timeout,
-            }
+            port_info = {"port": self.device_port.port, "baudrate": self.device_port.baudrate, "is_open": self.device_port.is_open, "timeout": self.device_port.timeout, "write_timeout": self.device_port.write_timeout}
 
             if hasattr(self.device_port, "in_waiting"):
                 port_info["in_waiting"] = self.device_port.in_waiting
@@ -932,10 +855,7 @@ class UnifiedHighPerformanceReader:
                 port_info["out_waiting"] = self.device_port.out_waiting
 
             # 检查是否有数据等待
-            if (
-                hasattr(self.device_port, "in_waiting")
-                and self.device_port.in_waiting > 0
-            ):
+            if hasattr(self.device_port, "in_waiting") and self.device_port.in_waiting > 0:
                 port_info["has_data"] = True
                 port_info["waiting_bytes"] = self.device_port.in_waiting
             else:
@@ -975,9 +895,7 @@ class DataCollectProcess(Process):
             try:
                 import ctypes
 
-                ctypes.windll.kernel32.SetPriorityClass(
-                    ctypes.windll.kernel32.GetCurrentProcess(), 0x00000020
-                )
+                ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x00000020)
             except:
                 pass
 
@@ -1007,9 +925,7 @@ class DataCollectProcess(Process):
         detect_thread.start()
 
         # 启动主任务
-        main_task = loop.create_task(
-            manager_task(self.aqueue, self.areverse_queue, tasks)
-        )
+        main_task = loop.create_task(manager_task(self.aqueue, self.areverse_queue, tasks))
         self.main_task = main_task
 
         def callback(future):
@@ -1102,9 +1018,7 @@ async def close_task(tasks, task, reverse_queue):
         # 等待任务取消，但设置较短的超时时间
         if cancel_tasks:
             try:
-                await asyncio.wait_for(
-                    asyncio.gather(*cancel_tasks, return_exceptions=True), timeout=1.0
-                )
+                await asyncio.wait_for(asyncio.gather(*cancel_tasks, return_exceptions=True), timeout=1.0)
             except asyncio.TimeoutError:
                 logging.warning(f"任务 {task_id} 取消超时")
 
@@ -1113,14 +1027,7 @@ async def close_task(tasks, task, reverse_queue):
             del device_priorities[task_id]
         del tasks[task_id]
 
-        await reverse_queue.put(
-            {
-                "_id": task_id,
-                "id": task_id,
-                "service": False,
-                "run": False,
-            }
-        )
+        await reverse_queue.put({"_id": task_id, "id": task_id, "service": False, "run": False})
 
     except Exception as e:
         logging.error(f"停止任务失败: {e}")
@@ -1152,15 +1059,7 @@ async def manager_task(queue, reverse_queue, tasks):
                     try:
                         task_id = task_config.get("id")
                         if task_id not in tasks:
-                            tasks[task_id] = {
-                                "main": asyncio.create_task(
-                                    rtcm_device_client(
-                                        config=task_config,
-                                        reverse_queue=reverse_queue,
-                                        tasks=tasks,
-                                    )
-                                )
-                            }
+                            tasks[task_id] = {"main": asyncio.create_task(rtcm_device_client(config=task_config, reverse_queue=reverse_queue, tasks=tasks))}
                             logging.info(f"并行启动任务: {task_id}")
                     except Exception as e:
                         logging.error(f"启动任务失败: {e}")
@@ -1187,9 +1086,7 @@ async def manager_task(queue, reverse_queue, tasks):
         try:
             if task.get("run") == "stop":
                 if not tasks:
-                    await reverse_queue.put(
-                        {"msg": "没有正在运行的任务", "service": False, "run": False}
-                    )
+                    await reverse_queue.put({"msg": "没有正在运行的任务", "service": False, "run": False})
                 elif tasks.get(task.get("id")):
                     await close_task(tasks, task, reverse_queue)
                 continue
@@ -1254,9 +1151,7 @@ class GgaFileSource:
 
 async def login_caster(config, s_writer, s_reader):
     if config.get("connect_method") == "网络":
-        ntriplogin_row = gen_ntriplogin(
-            config["mountpoint"], config["username"], config["password"]
-        )
+        ntriplogin_row = gen_ntriplogin(config["mountpoint"], config["username"], config["password"])
         try:
             s_writer.write(ntriplogin_row.encode())
             await asyncio.wait_for(s_writer.drain(), timeout=10.0)
@@ -1274,30 +1169,9 @@ async def rtcm_device_client(config, reverse_queue, tasks):
     """设备客户端主函数 - 统一使用高性能读取器，支持网络监控"""
     # 构造文件名
     if config.get("connect_method") == "串口":
-        filename = (
-            config.get("localdate")
-            + "_"
-            + "-".join(
-                (
-                    config.get("device_name"),
-                    "SERIAL_MODE",
-                    config.get("device_serial", ""),
-                )
-            )
-        )
+        filename = config.get("localdate") + "_" + "-".join((config.get("device_name"), "SERIAL_MODE", config.get("device_serial", "")))
     else:
-        filename = (
-            config.get("localdate")
-            + "_"
-            + "-".join(
-                (
-                    config.get("device_name"),
-                    config.get("server_name"),
-                    config.get("mountpoint"),
-                    config.get("device_serial", ""),
-                )
-            )
-        )
+        filename = config.get("localdate") + "_" + "-".join((config.get("device_name"), config.get("server_name"), config.get("mountpoint"), config.get("device_serial", "")))
 
     filename = os.path.join(config["path"], "TestData", filename)
     handles = {}
@@ -1305,18 +1179,13 @@ async def rtcm_device_client(config, reverse_queue, tasks):
     logger.values["_id"] = config["id"]
 
     # 获取设备配置
-    device_config = device_configs.get(
-        config.get("device_name"), device_configs["default"]
-    )
+    device_config = device_configs.get(config.get("device_name"), device_configs["default"])
     logging.info(f"设备 {config.get('device_name')} 使用统一高性能配置")
 
     # 设置设备优先级
     device_id = config.get("id")
     if device_id not in device_priorities:
-        device_priorities[device_id] = {
-            "last_active": time.time(),
-            "weight": 1.0,
-        }
+        device_priorities[device_id] = {"last_active": time.time(), "weight": 1.0}
 
     # 创建取消事件
     cancel_event = asyncio.Event()
@@ -1345,28 +1214,11 @@ async def rtcm_device_client(config, reverse_queue, tasks):
     if config.get("connect_method") == "串口":
         task_list.append(("data_processor", unified_data_processor))
     else:
-        task_list.extend(
-            [
-                ("data_processor", unified_data_processor),
-                ("rtcm_processor", unified_rtcm_processor),
-                ("gga_sender", unified_gga_sender),
-            ]
-        )
+        task_list.extend([("data_processor", unified_data_processor), ("rtcm_processor", unified_rtcm_processor), ("gga_sender", unified_gga_sender)])
 
     # 并行创建所有任务
     for task_name, task_func in task_list:
-        tasks[config["id"]][task_name] = asyncio.create_task(
-            task_func(
-                config,
-                handles,
-                filename,
-                logger,
-                reverse_queue,
-                device_config,
-                cancel_event,
-                memory_monitor,
-            )
-        )
+        tasks[config["id"]][task_name] = asyncio.create_task(task_func(config, handles, filename, logger, reverse_queue, device_config, cancel_event, memory_monitor))
 
     handles["cancel_event"] = cancel_event
     tasks[config["id"]]["handles"] = handles
@@ -1395,14 +1247,9 @@ async def rtcm_device_client(config, reverse_queue, tasks):
 
                 # 网络健康检查
                 if config.get("connect_method") == "网络" and network_monitor:
-                    if (
-                        current_time - last_network_health_check
-                        > network_health_check_interval
-                    ):
+                    if current_time - last_network_health_check > network_health_check_interval:
                         last_network_health_check = current_time
-                        network_available = (
-                            await network_monitor.check_network_connectivity()
-                        )
+                        network_available = await network_monitor.check_network_connectivity()
 
                         if not network_available and not network_disconnected:
                             # 网络断开，清理网络连接并停止网络通信
@@ -1429,9 +1276,7 @@ async def rtcm_device_client(config, reverse_queue, tasks):
                             logger.logger.info("检测到网络恢复，准备重新连接差分服务器")
                             network_disconnected = False
                             network_retry_interval = 1.0  # 重置重试间隔
-                            logger.values["msg"] = (
-                                "网络连接已恢复，正在重新连接差分服务器"
-                            )
+                            logger.values["msg"] = "网络连接已恢复，正在重新连接差分服务器"
                             logger.values["network_status"] = "恢复中"
 
                             # 立即发送恢复通知
@@ -1448,19 +1293,9 @@ async def rtcm_device_client(config, reverse_queue, tasks):
                     try:
                         import serial
 
-                        logger.logger.info(
-                            f"正在连接串口: {config.get('device_serial')}, 波特率: {config.get('baudrate')}"
-                        )
+                        logger.logger.info(f"正在连接串口: {config.get('device_serial')}, 波特率: {config.get('baudrate')}")
 
-                        serial_port = serial.Serial(
-                            port=config.get("device_serial"),
-                            baudrate=int(config.get("baudrate")),
-                            timeout=0.1,  # 增加超时时间
-                            write_timeout=0.1,  # 增加写超时
-                            parity=serial.PARITY_NONE,
-                            stopbits=serial.STOPBITS_ONE,
-                            bytesize=serial.EIGHTBITS,
-                        )
+                        serial_port = serial.Serial(port=config.get("device_serial"), baudrate=int(config.get("baudrate")), timeout=0.1, write_timeout=0.1, parity=serial.PARITY_NONE, stopbits=serial.STOPBITS_ONE, bytesize=serial.EIGHTBITS)  # 增加超时时间  # 增加写超时
 
                         # 设置更大的缓冲区
                         if hasattr(serial_port, "set_buffer_size"):
@@ -1472,15 +1307,11 @@ async def rtcm_device_client(config, reverse_queue, tasks):
 
                         handles["device_port"] = serial_port
                         logger.values["device"] = True
-                        logger.logger.info(
-                            f"设备串口 {config.get('device_serial')} 连接成功 (波特率: {config.get('baudrate')})"
-                        )
+                        logger.logger.info(f"设备串口 {config.get('device_serial')} 连接成功 (波特率: {config.get('baudrate')})")
 
                         # 检查串口状态
                         if hasattr(serial_port, "in_waiting"):
-                            logger.logger.info(
-                                f"串口输入缓冲区大小: {serial_port.in_waiting}"
-                            )
+                            logger.logger.info(f"串口输入缓冲区大小: {serial_port.in_waiting}")
 
                         # 启动高性能读取器
                         if config.get("connect_method") == "串口":
@@ -1506,25 +1337,15 @@ async def rtcm_device_client(config, reverse_queue, tasks):
 
                 # 网络连接管理
                 if config.get("connect_method") == "网络" and not network_disconnected:
-                    if (
-                        handles.get("network_reader") is None
-                        or handles.get("network_writer") is None
-                    ) and current_time - last_network_check > network_retry_interval:
+                    if (handles.get("network_reader") is None or handles.get("network_writer") is None) and current_time - last_network_check > network_retry_interval:
                         last_network_check = current_time
                         try:
                             # 在重连前彻底清理旧连接
                             if handles.get("hp_reader"):
                                 handles["hp_reader"]._cleanup_network_connection()
 
-                            logger.logger.info(
-                                f"连接差分服务器 {config.get('server')}:{config.get('server_port')}..."
-                            )
-                            s_reader, s_writer = await asyncio.wait_for(
-                                asyncio.open_connection(
-                                    config.get("server"), int(config.get("server_port"))
-                                ),
-                                timeout=10.0,
-                            )
+                            logger.logger.info(f"连接差分服务器 {config.get('server')}:{config.get('server_port')}...")
+                            s_reader, s_writer = await asyncio.wait_for(asyncio.open_connection(config.get("server"), int(config.get("server_port"))), timeout=10.0)
                             msg = await login_caster(config, s_writer, s_reader)
                             if msg is not None:
                                 raise Exception(msg)
@@ -1537,25 +1358,15 @@ async def rtcm_device_client(config, reverse_queue, tasks):
                             network_retry_interval = 1.0
 
                             # 更新高性能读取器的网络连接
-                            if (
-                                handles.get("hp_reader")
-                                and handles["hp_reader"].running
-                            ):
+                            if handles.get("hp_reader") and handles["hp_reader"].running:
                                 handles["hp_reader"].network_reader = s_reader
                                 handles["hp_reader"].network_writer = s_writer
                                 handles["hp_reader"].main_loop = main_loop
-                                handles["hp_reader"].network_error_count = (
-                                    0  # 重置错误计数
-                                )
-                                handles["hp_reader"].last_network_data_time = (
-                                    time.time()
-                                )
+                                handles["hp_reader"].network_error_count = 0  # 重置错误计数
+                                handles["hp_reader"].last_network_data_time = time.time()
 
                                 # 启动新的RTCM读取线程
-                                rtcm_thread = Thread(
-                                    target=handles["hp_reader"]._rtcm_read_thread,
-                                    daemon=True,
-                                )
+                                rtcm_thread = Thread(target=handles["hp_reader"]._rtcm_read_thread, daemon=True)
                                 rtcm_thread.start()
                                 handles["hp_reader"].threads.append(rtcm_thread)
                                 logger.logger.info("新RTCM读取线程已启动")
@@ -1570,9 +1381,7 @@ async def rtcm_device_client(config, reverse_queue, tasks):
                                 handles["hp_reader"]._cleanup_network_connection()
                             handles["network_reader"] = None
                             handles["network_writer"] = None
-                            network_retry_interval = min(
-                                network_retry_interval * 1.2, 30.0
-                            )
+                            network_retry_interval = min(network_retry_interval * 1.2, 30.0)
 
                             # 发送连接失败通知
                             try:
@@ -1610,53 +1419,26 @@ async def rtcm_device_client(config, reverse_queue, tasks):
                 for task_name, task_func in task_list:
                     if tasks[config["id"]][task_name].done():
                         exception = tasks[config["id"]][task_name].exception()
-                        if (
-                            exception
-                            and not isinstance(exception, asyncio.CancelledError)
-                            and not cancel_event.is_set()
-                        ):
+                        if exception and not isinstance(exception, asyncio.CancelledError) and not cancel_event.is_set():
                             logger.logger.error(f"{task_name}任务异常: {exception}")
-                            tasks[config["id"]][task_name] = asyncio.create_task(
-                                task_func(
-                                    config,
-                                    handles,
-                                    filename,
-                                    logger,
-                                    reverse_queue,
-                                    device_config,
-                                    cancel_event,
-                                    memory_monitor,
-                                )
-                            )
+                            tasks[config["id"]][task_name] = asyncio.create_task(task_func(config, handles, filename, logger, reverse_queue, device_config, cancel_event, memory_monitor))
                             logger.logger.info(f"已重启{task_name}任务")
 
                 # 定期检查串口状态和数据流
-                if (
-                    handles.get("device_port")
-                    and current_time - last_status_update > 5.0
-                ):
+                if handles.get("device_port") and current_time - last_status_update > 5.0:
                     try:
                         # 诊断串口状态
                         if handles.get("hp_reader"):
                             diag_result = handles["hp_reader"].diagnose_serial_port()
                             if diag_result["status"] == "ok":
                                 port_info = diag_result["port_info"]
-                                logger.logger.debug(
-                                    f"串口状态: 开放={port_info['is_open']}, 等待数据={port_info['waiting_bytes']}字节"
-                                )
+                                logger.logger.debug(f"串口状态: 开放={port_info['is_open']}, 等待数据={port_info['waiting_bytes']}字节")
 
                                 # 如果长时间没有数据，记录警告
-                                if (
-                                    port_info["waiting_bytes"] == 0
-                                    and (current_time - last_status_update) > 10
-                                ):
-                                    logger.logger.warning(
-                                        "串口长时间无数据，请检查设备是否正常输出"
-                                    )
+                                if port_info["waiting_bytes"] == 0 and (current_time - last_status_update) > 10:
+                                    logger.logger.warning("串口长时间无数据，请检查设备是否正常输出")
                             else:
-                                logger.logger.error(
-                                    f"串口诊断失败: {diag_result['message']}"
-                                )
+                                logger.logger.error(f"串口诊断失败: {diag_result['message']}")
                     except Exception as e:
                         logger.logger.debug(f"串口状态检查错误: {e}")
 
@@ -1666,28 +1448,12 @@ async def rtcm_device_client(config, reverse_queue, tasks):
                     try:
                         # 获取统计信息
                         stats = hp_reader.get_stats()
-                        logger.values.update(
-                            {
-                                "read_count": stats["read_count"],
-                                "rtcm_count": stats["rtcm_count"],
-                                "network_healthy": stats["is_network_healthy"],
-                            }
-                        )
+                        logger.values.update({"read_count": stats["read_count"], "rtcm_count": stats["rtcm_count"], "network_healthy": stats["is_network_healthy"]})
 
                         # 添加网络状态信息
                         if network_monitor:
                             network_status = network_monitor.get_network_status()
-                            logger.values.update(
-                                {
-                                    "network_available": network_status["is_available"],
-                                    "network_failures": network_status[
-                                        "consecutive_failures"
-                                    ],
-                                    "network_down_duration": network_status[
-                                        "down_duration"
-                                    ],
-                                }
-                            )
+                            logger.values.update({"network_available": network_status["is_available"], "network_failures": network_status["consecutive_failures"], "network_down_duration": network_status["down_duration"]})
 
                         await reverse_queue.put(logger.values.copy())
                         if logger.values.get("msg"):
@@ -1721,16 +1487,7 @@ async def rtcm_device_client(config, reverse_queue, tasks):
         logger.logger.info("rtcm_device_client已退出")
 
 
-async def unified_data_processor(
-    config,
-    handles,
-    filename,
-    logger,
-    reverse_queue,
-    device_config,
-    cancel_event,
-    memory_monitor,
-):
+async def unified_data_processor(config, handles, filename, logger, reverse_queue, device_config, cancel_event, memory_monitor):
     """统一的数据处理器 - 处理设备数据并解析GGA"""
     num = 0
     buffer = bytearray()
@@ -1745,18 +1502,10 @@ async def unified_data_processor(
     logger.logger.info("统一数据处理器已启动")
 
     # 初始化状态为等待数据
-    logger.values.update(
-        {
-            "age": "",
-            "nsat": "0",
-            "state": "等待数据",
-            "signal_status": "正常",
-            "in_tunnel": False,
-        }
-    )
+    logger.values.update({"age": "", "nsat": "0", "state": "等待数据", "signal_status": "正常", "in_tunnel": False})
 
     try:
-        file_handle = await aiofiles.open(filename + "-W.txt", "ab")
+        file_handle = await aiofiles.open(filename + "-NMEARAW.txt", "ab")
 
         while not cancel_event.is_set():
             try:
@@ -1771,11 +1520,7 @@ async def unified_data_processor(
                 if not data:
                     # 定期写入缓冲区
                     current_time = time.time()
-                    if (
-                        buffer
-                        and current_time - last_write_time
-                        > device_config["write_delay"]
-                    ):
+                    if buffer and current_time - last_write_time > device_config["write_delay"]:
                         await file_handle.write(buffer)
                         await file_handle.flush()
                         buffer.clear()
@@ -1810,35 +1555,19 @@ async def unified_data_processor(
                         if len(gga_parts) >= 8:
                             try:
                                 # 解析卫星数 (索引7)
-                                nsat_value = (
-                                    gga_parts[7].decode("utf-8").strip()
-                                    if gga_parts[7]
-                                    else "0"
-                                )
+                                nsat_value = gga_parts[7].decode("utf-8").strip() if gga_parts[7] else "0"
 
                                 # 检查是否有有效的卫星数据
-                                nsat_int = (
-                                    int(nsat_value) if nsat_value.isdigit() else 0
-                                )
+                                nsat_int = int(nsat_value) if nsat_value.isdigit() else 0
 
                                 # 解析定位状态 (索引6)
-                                state_code = (
-                                    gga_parts[6].decode("utf-8").strip()
-                                    if gga_parts[6]
-                                    else "0"
-                                )
+                                state_code = gga_parts[6].decode("utf-8").strip() if gga_parts[6] else "0"
 
                                 # 检查定位状态和卫星数，判断是否异常
-                                if (
-                                    nsat_int == 0
-                                    or state_code == "0"
-                                    or not state_code.isdigit()
-                                ):
+                                if nsat_int == 0 or state_code == "0" or not state_code.isdigit():
                                     # 天线断开或信号异常的情况（如进入隧道）
                                     if nsat_int == 0:
-                                        state_value = (
-                                            "无卫星信号"  # 更具体地表示隧道等场景
-                                        )
+                                        state_value = "无卫星信号"  # 更具体地表示隧道等场景
                                     else:
                                         state_value = "信号异常"
                                     age_value = ""  # 龄期显示为空
@@ -1850,30 +1579,16 @@ async def unified_data_processor(
                                 else:
                                     # 恢复信号时重置丢失时间
                                     if hasattr(logger, "signal_lost_time"):
-                                        signal_lost_duration = (
-                                            time.time() - logger.signal_lost_time
-                                        )
-                                        if (
-                                            signal_lost_duration > 5
-                                        ):  # 超过5秒的信号丢失记录到日志
-                                            logger.logger.info(
-                                                f"卫星信号恢复，信号丢失持续时间: {signal_lost_duration:.1f}秒"
-                                            )
+                                        signal_lost_duration = time.time() - logger.signal_lost_time
+                                        if signal_lost_duration > 5:  # 超过5秒的信号丢失记录到日志
+                                            logger.logger.info(f"卫星信号恢复，信号丢失持续时间: {signal_lost_duration:.1f}秒")
                                         delattr(logger, "signal_lost_time")
 
-                                    state_value = (
-                                        STATE_D.get(int(state_code))
-                                        if state_code.isdigit()
-                                        else "未知"
-                                    )
+                                    state_value = STATE_D.get(int(state_code)) if state_code.isdigit() else "未知"
 
                                     # 解析差分龄期 (索引13) - 串口模式下应该为空
                                     age_value = ""
-                                    if (
-                                        config.get("connect_method") == "网络"
-                                        and len(gga_parts) > 13
-                                        and gga_parts[13]
-                                    ):
+                                    if config.get("connect_method") == "网络" and len(gga_parts) > 13 and gga_parts[13]:
                                         age_str = gga_parts[13].decode("utf-8").strip()
                                         if age_str and age_str != "":
                                             try:
@@ -1890,16 +1605,9 @@ async def unified_data_processor(
                                         "id": uuid.uuid4().hex,
                                         "device": True,
                                         "gga_count": gga_process_counter,
-                                        "signal_status": (
-                                            "异常" if nsat_int == 0 else "正常"
-                                        ),
-                                        "in_tunnel": nsat_int
-                                        == 0,  # 标记是否在隧道等无信号环境
-                                        "signal_lost_duration": (
-                                            time.time() - logger.signal_lost_time
-                                            if hasattr(logger, "signal_lost_time")
-                                            else 0
-                                        ),
+                                        "signal_status": ("异常" if nsat_int == 0 else "正常"),
+                                        "in_tunnel": nsat_int == 0,  # 标记是否在隧道等无信号环境
+                                        "signal_lost_duration": (time.time() - logger.signal_lost_time if hasattr(logger, "signal_lost_time") else 0),
                                     }
                                 )
 
@@ -1910,44 +1618,16 @@ async def unified_data_processor(
                             except Exception as e:
                                 logging.error(f"GGA解析错误: {e}")
                                 # 解析失败时，也设置为异常状态
-                                logger.values.update(
-                                    {
-                                        "age": "",
-                                        "nsat": "0",
-                                        "state": "数据异常",
-                                        "id": uuid.uuid4().hex,
-                                        "device": True,
-                                        "gga_count": gga_process_counter,
-                                        "signal_status": "异常",
-                                    }
-                                )
+                                logger.values.update({"age": "", "nsat": "0", "state": "数据异常", "id": uuid.uuid4().hex, "device": True, "gga_count": gga_process_counter, "signal_status": "异常"})
                     else:
                         # 没有找到GGA数据，但有其他数据流，保持正常采集
-                        if (
-                            gga_process_counter % 100 == 0
-                        ):  # 每100次循环更新一次，避免过于频繁
-                            logger.values.update(
-                                {
-                                    "age": "",
-                                    "nsat": "0",
-                                    "state": "数据采集中",  # 表示正在采集但没有GGA
-                                    "signal_status": "正常",  # 有数据流就是正常
-                                    "in_tunnel": False,
-                                }
-                            )
+                        if gga_process_counter % 100 == 0:  # 每100次循环更新一次，避免过于频繁
+                            logger.values.update({"age": "", "nsat": "0", "state": "数据采集中", "signal_status": "正常", "in_tunnel": False})  # 表示正在采集但没有GGA  # 有数据流就是正常
 
                 except Exception as e:
                     logging.error(f"GGA处理错误: {e}")
                     # 处理失败时，保持正常采集状态
-                    logger.values.update(
-                        {
-                            "age": "",
-                            "nsat": "0",
-                            "state": "数据采集中",
-                            "signal_status": "正常",
-                            "in_tunnel": False,
-                        }
-                    )
+                    logger.values.update({"age": "", "nsat": "0", "state": "数据采集中", "signal_status": "正常", "in_tunnel": False})
 
                 # 缓冲数据
                 buffer.extend(data)
@@ -1970,9 +1650,7 @@ async def unified_data_processor(
 
                 # 减少日志频率
                 if num % 500000 == 0:
-                    logger.logger.info(
-                        f"数据处理统计: {num} 字节, GGA处理: {gga_process_counter}"
-                    )
+                    logger.logger.info(f"数据处理统计: {num} 字节, GGA处理: {gga_process_counter}")
 
             except asyncio.CancelledError:
                 logger.logger.info("数据处理循环被取消")
@@ -1999,16 +1677,7 @@ async def unified_data_processor(
         logger.logger.info("统一数据处理器已关闭")
 
 
-async def unified_rtcm_processor(
-    config,
-    handles,
-    filename,
-    logger,
-    reverse_queue,
-    device_config,
-    cancel_event,
-    memory_monitor,
-):
+async def unified_rtcm_processor(config, handles, filename, logger, reverse_queue, device_config, cancel_event, memory_monitor):
     """统一的RTCM处理器 - 处理RTCM数据"""
     num = 0
     buffer = bytearray()
@@ -2035,11 +1704,7 @@ async def unified_rtcm_processor(
                 if not data:
                     # 定期写入缓冲区
                     current_time = time.time()
-                    if (
-                        buffer
-                        and current_time - last_write_time
-                        > device_config["write_delay"]
-                    ):
+                    if buffer and current_time - last_write_time > device_config["write_delay"]:
                         await file_handle.write(buffer)
                         await file_handle.flush()
                         buffer.clear()
@@ -2085,16 +1750,7 @@ async def unified_rtcm_processor(
         logger.logger.info("统一RTCM处理器已关闭")
 
 
-async def unified_gga_sender(
-    config,
-    handles,
-    filename,
-    logger,
-    reverse_queue,
-    device_config,
-    cancel_event,
-    memory_monitor,
-):
+async def unified_gga_sender(config, handles, filename, logger, reverse_queue, device_config, cancel_event, memory_monitor):
     """统一的GGA发送器 - 从文件发送GGA，支持网络断开检测"""
     if config.get("gga_source") == "com":
         # 如果GGA来源是串口，数据处理器已经处理了
@@ -2142,9 +1798,7 @@ async def unified_gga_sender(
                     else:
                         consecutive_failures += 1
                         if consecutive_failures >= max_consecutive_failures:
-                            logger.logger.warning(
-                                f"GGA发送连续失败 {consecutive_failures} 次"
-                            )
+                            logger.logger.warning(f"GGA发送连续失败 {consecutive_failures} 次")
                             consecutive_failures = 0
                     # 控制发送频率
                     await asyncio.sleep(0.1)  # 每100ms发送一次

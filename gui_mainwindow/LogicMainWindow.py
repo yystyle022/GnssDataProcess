@@ -32,28 +32,13 @@ from gui_components.project_create_widget import CreateProjectDialog
 from gui_components.taglablelist import TagListWidget, TagListWidgetItem
 from core.current_background import SharedVar, SyncCurrentBackground
 from core.report_backend import AnalysisReport, DimensionAnalysisReport
+from core.batch_report_processor import BatchReportWidget
 from gui_components.MQLineEdit import MQLineEdit, SQLineEdit, FolderQLineEdit
 from PySide6.QtWebEngineCore import QWebEngineSettings, QWebEngineScript
-from PySide6.QtGui import (
-    QIcon,
-    QColor,
-    QAction,
-    QStandardItemModel,
-    QStandardItem,
-    QPixmap,
-)
-from PySide6.QtCore import (
-    QSize,
-    Slot,
-    QEvent,
-    Qt,
-    QObject,
-    QTimer,
-    QThread,
-    Signal,
-    QUrl,
-    QProcess,
-)
+from gui_components.convergence_batch_dialog import ConvergenceBatchDialog
+from gui_components.positioning_preview_widget import PositioningPreviewWidget
+from PySide6.QtGui import QIcon, QColor, QAction, QStandardItemModel, QStandardItem, QPixmap
+from PySide6.QtCore import QSize, Slot, QEvent, Qt, QObject, QTimer, QThread, Signal, QUrl, QProcess
 from PySide6.QtWidgets import (
     QMainWindow,
     QWidget,
@@ -82,24 +67,10 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QSizePolicy,
 )
-from core.analyze import (
-    CalculationThread,
-    read_data2serise,
-    leachThread,
-    MergeThread,
-    AgingThread,
-    in_precision_Thread,
-    orientation_precision_Thread,
-    LockTimeReleaseThread,
-    Precision_Thread,
-    thinning_Thread,
-)
+from core.analyze import CalculationThread, read_data2serise, leachThread, MergeThread, AgingThread, in_precision_Thread, orientation_precision_Thread, LockTimeReleaseThread, Precision_Thread, thinning_Thread
 
 top_path = os.path.dirname(os.path.abspath(__file__))
-logging.basicConfig(
-    format="%(asctime)s - %(filename)s - %(funcName)s - %(levelname)s - %(lineno)d - %(message)s",
-    level=getattr(logging, LOGGIN_LEVEL),
-)
+logging.basicConfig(format="%(asctime)s - %(filename)s - %(funcName)s - %(levelname)s - %(lineno)d - %(message)s", level=getattr(logging, LOGGIN_LEVEL))
 
 
 class LogicMainWindow(QMainWindow, Ui_MainWindow):
@@ -138,9 +109,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         reverse_queue = mp.Queue()
         self.create_early_page()
         self.pageModel_1.run_number = 0
-        self.pageModel_1.task_handle = DataCollectProcess(
-            self.pageModel_1.task_pip, self.pageModel_1.task_queue, reverse_queue
-        )
+        self.pageModel_1.task_handle = DataCollectProcess(self.pageModel_1.task_pip, self.pageModel_1.task_queue, reverse_queue)
         self.pageModel_1.task_reverse_queue = reverse_queue
         self.pageModel_1.syncT = SYncDevices(self.deviceQGridLayout, reverse_queue)
         self.pageModel_1.syncT.show_message.connect(self.show_message)
@@ -164,12 +133,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             return
         msg = QMessageBox()
         msg.setWindowFlag(Qt.WindowStaysOnTopHint)
-        result = msg.question(
-            self,
-            "打开关闭前最后一次的项目",
-            f"最后一次打开的项目为{self.last_open_path},是否重新打开？",
-            QMessageBox.Yes | QMessageBox.No,
-        )
+        result = msg.question(self, "打开关闭前最后一次的项目", f"最后一次打开的项目为{self.last_open_path},是否重新打开？", QMessageBox.Yes | QMessageBox.No)
         del msg
         if result == QMessageBox.Yes:
             self.set_project_config(self.last_open_path)
@@ -325,18 +289,14 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         for inx in range(self.tabWidgetModels.count()):
             wig = self.tabWidgetModels.widget(inx)
             if wig.objectName() == _id:
-                self.tabWidgetModels.setCurrentIndex(
-                    self.tabWidgetModels.indexOf(wig)
-                )  # 设置当前显示的页面
+                self.tabWidgetModels.setCurrentIndex(self.tabWidgetModels.indexOf(wig))  # 设置当前显示的页面
                 break
         else:
             wig = QWidget(self)
             wig.setObjectName(_id)
             self.tabWidgetModels.addTab(wig, _id)
             self.tabWidgetModels.setTabText(self.tabWidgetModels.indexOf(wig), title)
-            self.tabWidgetModels.setCurrentIndex(
-                self.tabWidgetModels.indexOf(wig)
-            )  # 设置当前显示的页面
+            self.tabWidgetModels.setCurrentIndex(self.tabWidgetModels.indexOf(wig))  # 设置当前显示的页面
             sizePolicy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             wig.setSizePolicy(sizePolicy)
         return wig
@@ -353,80 +313,102 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             wig.gl = gl
             tool = QGroupBox(wig)
             tool_layout = QHBoxLayout(tool)
-            gl.addWidget(tool, 1)
+            conf_pannel = QWidget(wig)
+            conf_view = QVBoxLayout(conf_pannel)
+
+            # 源文件组
+            source = QGroupBox(wig)
+            source.setTitle("源文件")
+            dest = QGroupBox(wig)
+            dest.setTitle("提取后文件")
+            conf_view.addWidget(source)
+            conf_view.addWidget(dest)
+
+            sourcegl = QGridLayout(source)
+            destgl = QGridLayout(dest)
+
+            # 源文件路径选择
+            sourcegl.addWidget(QLabel("源文件路径:"), 0, 0)
+            dline = MQLineEdit(wig)
+            dline.setPlaceholderText("双击选择NMEA文件")
+            sourcegl.addWidget(dline, 0, 1)
+
+            # 目标文件路径选择
+            destgl.addWidget(QLabel("输出文件路径:"), 0, 0)
+            cline = SQLineEdit(wig)
+            cline.setPlaceholderText("双击选择输出文件路径")
+            destgl.addWidget(cline, 0, 1)
+
+            tool_layout.addWidget(conf_pannel)
+            gl.addWidget(tool)
+
+            # 提取按钮和配置按钮
+            extract_btn = QPushButton("提取", wig)
+            config_btn = QPushButton("配置参数", wig)
+            tool_layout.addWidget(config_btn)
+            tool_layout.addWidget(extract_btn)
+
+            # 创建表格
             model = QStandardItemModel()
             columns = ["文件路径", "文件大小", "配置", "转换状态", "转换后路径"]
             model.setHorizontalHeaderLabels(columns)
-            select_btn = QPushButton("选择")
-            tool_layout.addWidget(select_btn, 9)
 
             wig.tablev = QTableView()
             wig.tablev.setModel(model)
             wig.model = model
+            # 获取表头
+            header = wig.tablev.horizontalHeader()
+            # 自动根据内容调整列宽
+            header.setSectionResizeMode(QHeaderView.Stretch)
+            gl.addWidget(wig.tablev)
 
-            gl.addWidget(wig.tablev, 25)
+            # 存储配置参数
+            wig.extract_config = {"time": [0, 100000000], "type": ["GGA", "RMC"]}
 
-            wig.selected_dilog = FileBrowserWindow()
-            wig.selected_dilog.setWindowTitle("选择NMEA文件")
-            select_btn.clicked.connect(wig.selected_dilog.show)
-
-            def show_select_page(paths):
+            # 配置参数对话框
+            def show_config_dialog():
                 wig.dialog = NMEAMDialog()
-                wig.dialog.data.connect(partial(add_route_file, paths))
+                wig.dialog.data.connect(lambda conf: setattr(wig, "extract_config", conf))
                 wig.dialog.show()
 
-            def update_statu(path):
-                for i in range(wig.model.rowCount(), -1, -1):
-                    if wig.model.item(i, 0) and wig.model.item(i, 0).text() == path:
-                        wig.model.item(i, 3).setText("转换完成")
-                        print(path)
-                        return
+            # 提取文件处理
+            def extract_file():
+                source_path = dline.text()
+                output_path = cline.text()
 
-            def add_route_file(paths, conf):
-                wig.dialog.close()
+                if not source_path:
+                    QMessageBox.warning(self, "警告", "请选择源文件路径！")
+                    return
+                if not output_path:
+                    QMessageBox.warning(self, "警告", "请选择输出文件路径！")
+                    return
+                if not os.path.exists(source_path):
+                    QMessageBox.warning(self, "警告", "源文件不存在！")
+                    return
+
+                # 添加任务到表格
                 rc = wig.model.rowCount()
-                tasks = []
-                for p in paths:
-                    if os.path.isfile(p):
-                        wig.model.setItem(rc, 0, QStandardItem(p))
-                        wig.model.setItem(
-                            rc,
-                            1,
-                            QStandardItem(f"{round(os.path.getsize(p) / 1024, 2)} KB"),
-                        )
-                        wig.model.setItem(rc, 2, QStandardItem(str(conf)))
-                        wig.model.setItem(rc, 3, QStandardItem("等待"))
-                        tmp = p.replace("-NMEARAW", "-GGA")
-                        tmp = p + "-GGA.txt" if p == tmp else tmp
-                        wig.model.setItem(rc, 4, QStandardItem(tmp))
-                        tasks.append((p, conf, tmp))
-                        rc += 1
-                    else:
-                        for p, _, nps in os.walk(p):
-                            for fp in nps:
-                                fp = os.path.join(p, fp)
-                                wig.model.setItem(rc, 0, QStandardItem(fp))
-                                wig.model.setItem(
-                                    rc,
-                                    1,
-                                    QStandardItem(
-                                        f"{round(os.path.getsize(fp) / 1024, 2)} KB"
-                                    ),
-                                )
-                                wig.model.setItem(rc, 2, QStandardItem(str(conf)))
-                                wig.model.setItem(rc, 3, QStandardItem("等待"))
-                                tmp = fp.replace("-NMEARAW", "-GGA")
-                                tmp = fp + "-GGA.txt" if fp == tmp else tmp
-                                wig.model.setItem(rc, 4, QStandardItem(tmp))
-                                tasks.append((fp, conf, tmp))
-                                rc += 1
-                wig.workt = leachThread(
-                    tasks,
-                )
-                wig.workt.result_ready.connect(update_statu)
+                wig.model.setItem(rc, 0, QStandardItem(source_path))
+                wig.model.setItem(rc, 1, QStandardItem(f"{round(os.path.getsize(source_path) / 1024, 2)} KB"))
+                wig.model.setItem(rc, 2, QStandardItem(str(wig.extract_config)))
+                wig.model.setItem(rc, 3, QStandardItem("等待"))
+                wig.model.setItem(rc, 4, QStandardItem(output_path))
+
+                # 执行提取任务
+                tasks = [(source_path, wig.extract_config, output_path)]
+                wig.workt = leachThread(tasks)
+                wig.workt.result_ready.connect(update_status)
                 wig.workt.start()
 
-            wig.selected_dilog.path.connect(show_select_page)
+            def update_status(path):
+                for i in range(wig.model.rowCount()):
+                    if wig.model.item(i, 0) and wig.model.item(i, 0).text() == path:
+                        wig.model.item(i, 3).setText("转换完成")
+                        return
+
+            # 连接事件
+            config_btn.clicked.connect(show_config_dialog)
+            extract_btn.clicked.connect(extract_file)
 
     def open_data_leach_page(self):
         wig = self.create_ana_page(self.ananlyze_page["data_leach"], "data_leach")
@@ -458,16 +440,12 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             status_layout = QHBoxLayout()  # 创建一个新的水平布局
             status_label = QLabel("提取的状态值:", wig)  # 新增状态值标签
             status_line = QLineEdit(wig)  # 新增状态值输入框
-            status_line.setPlaceholderText(
-                "填写需要提取的状态值,用逗号隔开,例如: 4,5,6"
-            )
+            status_line.setPlaceholderText("填写需要提取的状态值,用逗号隔开,例如: 4,5,6")
             extract_button = QPushButton("提取", wig)  # 新增提取按钮
             status_layout.addWidget(status_label)  # 将状态值标签添加到布局
             status_layout.addWidget(status_line)  # 将状态值输入框添加到布局
             status_layout.addWidget(extract_button)  # 将提取按钮添加到布局
-            extraction_layout.addLayout(
-                status_layout
-            )  # 将状态布局添加到提取框的垂直布局中
+            extraction_layout.addLayout(status_layout)  # 将状态布局添加到提取框的垂直布局中
 
             # 创建数据表
             table = QTableView()
@@ -512,53 +490,27 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                         os.remove(target_file_path)
 
                     # 分别打开源文件和目标文件
-                    with open(source_file_path, "rb") as source_file, open(
-                        target_file_path, "a"
-                    ) as target_file:
+                    with open(source_file_path, "rb") as source_file, open(target_file_path, "a") as target_file:
                         print("开始提取NMEA定位状态...")
                         content = source_file.read()  # 读取所有行
-                        gga_rmc_match = (
-                            b"\r\n".join(
-                                re.compile(
-                                    rb"\$?\w{2}GGA,[\w,.-]*?\*\w+|\$?\w{2}RMC,[\w,.-]*?\*\w+"
-                                ).findall(content)
-                            )
-                            + b"\r\n"
-                        )
+                        gga_rmc_match = b"\r\n".join(re.compile(rb"\$?\w{2}GGA,[\w,.-]*?\*\w+|\$?\w{2}RMC,[\w,.-]*?\*\w+").findall(content)) + b"\r\n"
                         gga_rmc_match_io = BytesIO(gga_rmc_match)
-                        nmr = NMEAReader(
-                            gga_rmc_match_io,
-                            validate=2,
-                            nmeaonly=False,
-                            quitonerror=1,
-                            errorhandler=AnalysisReport.errorhandler,
-                        )
+                        nmr = NMEAReader(gga_rmc_match_io, validate=2, nmeaonly=False, quitonerror=1, errorhandler=AnalysisReport.errorhandler)
                         gga_time = None
                         for raw, msg in nmr:
-                            if (
-                                msg is None
-                                or (not hasattr(msg, "time"))
-                                or (not isinstance(msg.time, datetime.time))
-                            ):
+                            if msg is None or (not hasattr(msg, "time")) or (not isinstance(msg.time, datetime.time)):
                                 continue
 
                             if msg.msgID == "GGA":
                                 # 提取GGA时间
-                                if (
-                                    msg.quality != ""
-                                    and str(msg.quality) in status_values
-                                ):
+                                if msg.quality != "" and str(msg.quality) in status_values:
                                     gga_time = msg.time
-                                    target_file.write(
-                                        raw.decode("utf-8").strip() + "\n"
-                                    )
+                                    target_file.write(raw.decode("utf-8").strip() + "\n")
 
                             elif msg.msgID == "RMC":
                                 # 提取 RMC 时间
                                 if msg.time == gga_time:
-                                    target_file.write(
-                                        raw.decode("utf-8").strip() + "\n"
-                                    )
+                                    target_file.write(raw.decode("utf-8").strip() + "\n")
 
                     print("提取完成！")
                     rc = model.rowCount()
@@ -587,9 +539,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def on_context_menu(pos):
                 menu = QMenu()
                 ac = QAction("删除")
-                ac.triggered.connect(
-                    lambda: views.removeRow(listview.indexAt(pos).row())
-                )
+                ac.triggered.connect(lambda: views.removeRow(listview.indexAt(pos).row()))
                 menu.addAction(ac)
                 menu.exec_(listview.mapToGlobal(pos))
 
@@ -665,14 +615,8 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                     "name": n1.checkState() == Qt.Checked,
                     "folder": n2.isChecked(),
                     "4name": n1.isChecked(),
-                    "time": (
-                        [lqe.value(), rqe.value()]
-                        if qc1.checkState() == Qt.Checked
-                        else [-1, 1000000000]
-                    ),
-                    "type": (
-                        ql.text().split(",") if qc2.checkState() == Qt.Checked else []
-                    ),
+                    "time": ([lqe.value(), rqe.value()] if qc1.checkState() == Qt.Checked else [-1, 1000000000]),
+                    "type": (ql.text().split(",") if qc2.checkState() == Qt.Checked else []),
                     "binary": binarymode.isChecked(),
                     "uid": uuid.uuid4().hex,
                 }
@@ -681,13 +625,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 for i in range(count):
                     tsks.append(views.item(i, 0).text())
                     model.setItem(mcount, 0, QStandardItem(views.item(i, 0).text()))
-                    model.setItem(
-                        mcount,
-                        1,
-                        QStandardItem(
-                            f"{round(os.path.getsize(views.item(i, 0).text()) / 1024, 2)} KB"
-                        ),
-                    )
+                    model.setItem(mcount, 1, QStandardItem(f"{round(os.path.getsize(views.item(i, 0).text()) / 1024, 2)} KB"))
                     model.setItem(mcount, 2, QStandardItem(json.dumps(gp)))
                     model.setItem(mcount, 3, QStandardItem("等待"))
                     model.setItem(mcount, 4, QStandardItem(""))
@@ -829,22 +767,9 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 layout = QVBoxLayout(dialog)
 
                 # 添加第一行文字说明
-                description_label = QLabel(
-                    "请设置以下参数：不需要的数据，对应的行数不需要填写", dialog
-                )
+                description_label = QLabel("请设置以下参数：不需要的数据，对应的行数不需要填写", dialog)
                 layout.addWidget(description_label)
-                labels = [
-                    "速度",
-                    "纬度",
-                    "经度",
-                    "海拔高",
-                    "卫星数",
-                    "时间",
-                    "定位状态",
-                    "Hdop",
-                    "高程异常",
-                    "航向",
-                ]
+                labels = ["速度", "纬度", "经度", "海拔高", "卫星数", "时间", "定位状态", "Hdop", "高程异常", "航向"]
                 default_values = [""] * 10
                 inputs = []
 
@@ -860,12 +785,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
                 def on_confirm():
                     try:
-                        values = {
-                            label: (
-                                int(inputs_field.text()) if inputs_field.text() else 0
-                            )
-                            for label, inputs_field in zip(labels, inputs)
-                        }
+                        values = {label: (int(inputs_field.text()) if inputs_field.text() else 0) for label, inputs_field in zip(labels, inputs)}
                         dialog.accept()  # 关闭对话框
                         return values  # 返回字典
                     except Exception:
@@ -878,10 +798,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 if dialog.exec_() == QDialog.Accepted:
                     self.cariad_values = on_confirm()
                 else:
-                    self.cariad_values = {
-                        label: default_value
-                        for label, default_value in zip(labels, default_values)
-                    }  # 返回字典
+                    self.cariad_values = {label: default_value for label, default_value in zip(labels, default_values)}  # 返回字典
 
             # 将按钮的点击事件连接到弹出对话框的函数
             cariad_button.clicked.connect(show_cariad_dialog)
@@ -895,62 +812,29 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def add_route_file():
                 if dcomb.currentData() == "Cariad":
                     if self.cariad_values is None:
-                        QMessageBox.information(
-                            self,
-                            "提示",
-                            "请先设置Cariad参数,否则无法提取对应的数据！！！",
-                        )
+                        QMessageBox.information(self, "提示", "请先设置Cariad参数,否则无法提取对应的数据！！！")
                         return
                     else:
-                        config = {
-                            "souce": dcomb.currentData(),
-                            "dest": ccomb.currentData(),
-                            "sfile": dline.text(),
-                            "dfile": cline.text(),
-                            "date": date.text(),
-                            "columns": self.cariad_values,
-                        }
+                        config = {"souce": dcomb.currentData(), "dest": ccomb.currentData(), "sfile": dline.text(), "dfile": cline.text(), "date": date.text(), "columns": self.cariad_values}
                 else:
-                    config = {
-                        "souce": dcomb.currentData(),
-                        "dest": ccomb.currentData(),
-                        "sfile": dline.text(),
-                        "dfile": cline.text(),
-                        "date": date.text(),
-                    }
+                    config = {"souce": dcomb.currentData(), "dest": ccomb.currentData(), "sfile": dline.text(), "dfile": cline.text(), "date": date.text()}
                 # print(self.config.get('columns'))
                 rc = model.rowCount()
                 model.setItem(rc, 0, QStandardItem(dline.text()))
-                model.setItem(
-                    rc,
-                    1,
-                    QStandardItem(
-                        f"{round(os.path.getsize(dline.text()) / 1024, 2)} KB"
-                    ),
-                )
-                model.setItem(
-                    rc,
-                    2,
-                    QStandardItem(f"{dcomb.currentText()} ==> {ccomb.currentText()}"),
-                )
+                model.setItem(rc, 1, QStandardItem(f"{round(os.path.getsize(dline.text()) / 1024, 2)} KB"))
+                model.setItem(rc, 2, QStandardItem(f"{dcomb.currentText()} ==> {ccomb.currentText()}"))
                 model.setItem(rc, 3, QStandardItem(""))
                 model.setItem(rc, 4, QStandardItem(cline.text()))
                 config["index"] = rc
                 if hasattr(wig, "workt"):
                     if wig.workt.isRunning():
-                        QMessageBox.information(
-                            self, "提示", "有任务在运行中，请稍候！"
-                        )
+                        QMessageBox.information(self, "提示", "有任务在运行中，请稍候！")
                         return
                     else:
                         delattr(wig, "workt")
                 wig.workt = ConvertThread(config)
                 wig.workt.error_signal.connect(show_error)  # 连接错误信号
-                wig.workt.state.connect(
-                    lambda x: model.setItem(
-                        x.get("rc"), 3, QStandardItem(x.get("percent"))
-                    )
-                )
+                wig.workt.state.connect(lambda x: model.setItem(x.get("rc"), 3, QStandardItem(x.get("percent"))))
                 wig.workt.start()
 
             convert.clicked.connect(add_route_file)
@@ -1004,17 +888,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             # 创建数据表
             table = QTableView()
             model = QStandardItemModel()
-            model.setHorizontalHeaderLabels(
-                [
-                    "经度(度)",
-                    "经度(度/分)",
-                    "经度(度/分/秒)",
-                    "纬度(度)",
-                    "纬度(度/分)",
-                    "纬度(度/分/秒)",
-                    "高度(m)",
-                ]
-            )
+            model.setHorizontalHeaderLabels(["经度(度)", "经度(度/分)", "经度(度/分/秒)", "纬度(度)", "纬度(度/分)", "纬度(度/分/秒)", "高度(m)"])
             table.setModel(model)
             # 获取表头
             header = table.horizontalHeader()
@@ -1048,9 +922,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                         du_fen_miao = f"{du}°{fen}′{miao:.6f}″"
                     return du_fen_miao
                 else:
-                    raise ValueError(
-                        "输入的纬度或经度格式不符合要求，例如：4123.213938，小数位数无限制。"
-                    )
+                    raise ValueError("输入的纬度或经度格式不符合要求，例如：4123.213938，小数位数无限制。")
 
             def convert_dm_to_d(value):
                 """
@@ -1067,9 +939,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                     du = f"{int(str(int(float(value)))[:-2]) + fen / 60:.6f}"
                     return du
                 else:
-                    raise ValueError(
-                        "输入的纬度或经度格式不符合要求，例如：4123.213938，小数位数无限制。"
-                    )
+                    raise ValueError("输入的纬度或经度格式不符合要求，例如：4123.213938，小数位数无限制。")
 
             def convert_dms_to_d(value):
                 """
@@ -1082,9 +952,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                     du = f"{(float(du_parts) + float(fen_parts) / 60 + float(miao_parts) / 3600):.6f}"
                     return du
                 except Exception:
-                    raise ValueError(
-                        "请输入正确格式的经纬度数据，格式为:45°51′28.625123″,小数的位数没有限制！"
-                    )
+                    raise ValueError("请输入正确格式的经纬度数据，格式为:45°51′28.625123″,小数的位数没有限制！")
 
             def convert_dms_to_dm(value):
                 """
@@ -1101,9 +969,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                         du_fen = f"{du_parts}{miao_fen:.6f}"
                     return du_fen
                 except Exception:
-                    raise ValueError(
-                        "请输入正确格式的经纬度数据，格式为:45°51′28.625123″,小数的位数没有限制！"
-                    )
+                    raise ValueError("请输入正确格式的经纬度数据，格式为:45°51′28.625123″,小数的位数没有限制！")
 
             def convert_d_to_dms(value):
                 """
@@ -1123,9 +989,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                         du_fen_miao = f"{du}°{fen}′{miao:.6f}″"
                     return du_fen_miao
                 except Exception:
-                    raise ValueError(
-                        "请输入正确格式的经纬度数据,例: 35.192735°,小数的位数没有限制。"
-                    )
+                    raise ValueError("请输入正确格式的经纬度数据,例: 35.192735°,小数的位数没有限制。")
 
             def convert_d_to_dm(value):
                 """
@@ -1140,9 +1004,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                         du_fen = f"{du}{fen:.6f}"
                     return du_fen
                 except Exception:
-                    raise ValueError(
-                        "请输入正确格式的经纬度数据,例: 35.192735°,小数的位数没有限制。"
-                    )
+                    raise ValueError("请输入正确格式的经纬度数据,例: 35.192735°,小数的位数没有限制。")
 
             def tans():
                 try:
@@ -1176,20 +1038,12 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
                     # 填充经度
                     model.setItem(row_position, 0, QStandardItem(du_lon))  # 经度(度)
-                    model.setItem(
-                        row_position, 1, QStandardItem(du_fen_lon)
-                    )  # 经度(度分)
-                    model.setItem(
-                        row_position, 2, QStandardItem(du_fen_miao_lon)
-                    )  # 经度(度分秒)
+                    model.setItem(row_position, 1, QStandardItem(du_fen_lon))  # 经度(度分)
+                    model.setItem(row_position, 2, QStandardItem(du_fen_miao_lon))  # 经度(度分秒)
                     # 填充纬度
                     model.setItem(row_position, 3, QStandardItem(du_lat))  # 纬度(度)
-                    model.setItem(
-                        row_position, 4, QStandardItem(du_fen_lat)
-                    )  # 纬度(度分)
-                    model.setItem(
-                        row_position, 5, QStandardItem(du_fen_miao_lat)
-                    )  # 纬度(度分秒)
+                    model.setItem(row_position, 4, QStandardItem(du_fen_lat))  # 纬度(度分)
+                    model.setItem(row_position, 5, QStandardItem(du_fen_miao_lat))  # 纬度(度分秒)
                     # 填充高度
                     model.setItem(row_position, 6, QStandardItem(f"{height}"))  # 高度
 
@@ -1239,9 +1093,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
             # 显示转换结果的标签
             utc_result_label = QLabel("", week_to_utc_group)
-            week_to_utc_layout.addWidget(
-                utc_result_label, 1, 0, 1, 5
-            )  # 结果标签，跨越五列
+            week_to_utc_layout.addWidget(utc_result_label, 1, 0, 1, 5)  # 结果标签，跨越五列
 
             # 创建UTC转周内秒的工具组框
             utc_to_week_group = QGroupBox("UTC时间转周内秒", wig)
@@ -1249,9 +1101,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             utc_to_week_layout = QGridLayout(utc_to_week_group)
 
             utc_time_input = QLineEdit(utc_to_week_group)
-            utc_time_input.setPlaceholderText(
-                "输入UTC时间(格式:YYYY-MM-DD HH:MM:SS.ms)"
-            )
+            utc_time_input.setPlaceholderText("输入UTC时间(格式:YYYY-MM-DD HH:MM:SS.ms)")
             utc_to_week_layout.addWidget(QLabel("UTC时间:"), 0, 0)  # 标签
             utc_to_week_layout.addWidget(utc_time_input, 0, 1)  # 输入框
 
@@ -1260,56 +1110,93 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
             # 显示转换结果的标签
             week_result_label = QLabel("", utc_to_week_group)
-            utc_to_week_layout.addWidget(
-                week_result_label, 1, 0, 1, 3
-            )  # 结果标签，跨越三列
+            utc_to_week_layout.addWidget(week_result_label, 1, 0, 1, 3)  # 结果标签，跨越三列
 
             def convert_to_utc():
                 try:
                     week_seconds = float(week_seconds_input.text())
                     week_number = int(week_number_input.text())
                     # 计算UTC时间
-                    utc_time = datetime.datetime(1980, 1, 6) + datetime.timedelta(
-                        weeks=week_number, seconds=(week_seconds - 18)
-                    )
-                    utc_result_label.setText(
-                        f"UTC时间:  {utc_time.strftime('%Y-%m-%d %H:%M:%S.%f')}"
-                    )
+                    utc_time = datetime.datetime(1980, 1, 6) + datetime.timedelta(weeks=week_number, seconds=(week_seconds - 18))
+                    utc_result_label.setText(f"UTC时间:  {utc_time.strftime('%Y-%m-%d %H:%M:%S.%f')}")
                 except ValueError:
-                    utc_result_label.setText(
-                        "输入错误: 请确保输入的周内秒和周数为有效数字。"
-                    )
+                    utc_result_label.setText("输入错误: 请确保输入的周内秒和周数为有效数字。")
 
             def convert_to_gps():
                 try:
                     utc_time_str = utc_time_input.text()
                     try:
-                        utc_time = datetime.datetime.strptime(
-                            utc_time_str, "%Y-%m-%d %H:%M:%S.%f"
-                        )
+                        utc_time = datetime.datetime.strptime(utc_time_str, "%Y-%m-%d %H:%M:%S.%f")
                     except ValueError:
                         # 如果解析失败，尝试解析不带小数的时间格式
-                        utc_time = datetime.datetime.strptime(
-                            utc_time_str, "%Y-%m-%d %H:%M:%S"
-                        )
+                        utc_time = datetime.datetime.strptime(utc_time_str, "%Y-%m-%d %H:%M:%S")
                     # 计算GPS时间
                     gps_epoch = datetime.datetime(1980, 1, 6)
                     delta = utc_time - gps_epoch + datetime.timedelta(seconds=18)
                     week_number = delta.days // 7
-                    week_seconds = delta.seconds + 86400 * (
-                        delta.days - 7 * week_number
-                    )
-                    week_result_label.setText(
-                        f"周数:  {week_number}   周内秒:  {week_seconds}.{delta.microseconds}"
-                    )
+                    week_seconds = delta.seconds + 86400 * (delta.days - 7 * week_number)
+                    week_result_label.setText(f"周数:  {week_number}   周内秒:  {week_seconds}.{delta.microseconds}")
                 except ValueError:
-                    week_result_label.setText(
-                        "输入错误: 请确保输入的UTC时间格式为YYYY-MM-DD HH:MM:SS。"
-                    )
+                    week_result_label.setText("输入错误: 请确保输入的UTC时间格式为YYYY-MM-DD HH:MM:SS。")
 
             # 连接按钮点击事件
             convert_to_utc_btn.clicked.connect(convert_to_utc)
             convert_to_gps_btn.clicked.connect(convert_to_gps)
+
+    def open_batch_statistics_convergence_time_page(self):
+        """
+        批量统计收敛时间页面
+        """
+        wig = self.create_ana_page(self.ananlyze_page["batch_statistics_convergence_time"], "batch_statistics_convergence_time")
+        # 将批量收敛时间统计对话框嵌入到分页中，只创建一次
+        if not hasattr(wig, "convergence_widget"):
+            # 创建对话框实例并作为子控件嵌入
+            dlg = ConvergenceBatchDialog(self)
+            # 作为普通控件嵌入，而不是独立窗口
+            dlg.setParent(wig)
+            dlg.setWindowFlag(Qt.Widget)
+            # 添加布局（如果页面还没有布局）
+            if wig.layout() is None:
+                from PySide6.QtWidgets import QVBoxLayout  # 局部导入避免循环
+
+                lay = QVBoxLayout(wig)
+                lay.setContentsMargins(0, 0, 0, 0)
+            else:
+                lay = wig.layout()
+            lay.addWidget(dlg)
+            wig.convergence_widget = dlg
+        # 确保显示
+        wig.convergence_widget.show()
+        wig.convergence_widget.raise_()
+        wig.convergence_widget.activateWindow()
+        return wig
+
+    def open_positioning_preview_page(self):
+        """
+        定位状态预览页面
+        """
+        wig = self.create_ana_page("定位状态预览", "positioning_preview")
+        # 将定位状态预览控件嵌入到分页中，只创建一次
+        if not hasattr(wig, "positioning_preview_widget"):
+            # 创建控件实例并作为子控件嵌入
+            preview_widget = PositioningPreviewWidget(self)
+            # 作为普通控件嵌入，而不是独立窗口
+            preview_widget.setParent(wig)
+            # 添加布局（如果页面还没有布局）
+            if wig.layout() is None:
+                from PySide6.QtWidgets import QVBoxLayout  # 局部导入避免循环
+
+                lay = QVBoxLayout(wig)
+                lay.setContentsMargins(0, 0, 0, 0)
+            else:
+                lay = wig.layout()
+            lay.addWidget(preview_widget)
+            wig.positioning_preview_widget = preview_widget
+        # 确保显示
+        wig.positioning_preview_widget.show()
+        wig.positioning_preview_widget.raise_()
+        wig.positioning_preview_widget.activateWindow()
+        return wig
 
     def open_data_decode_page(self):
         QMessageBox.information(self, "提示", "功能开发中....")
@@ -1329,9 +1216,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def on_context_menu(pos):
                 menu = QMenu()
                 ac = QAction("删除")
-                ac.triggered.connect(
-                    lambda: views.removeRow(listview.indexAt(pos).row())
-                )
+                ac.triggered.connect(lambda: views.removeRow(listview.indexAt(pos).row()))
                 menu.addAction(ac)
                 menu.exec_(listview.mapToGlobal(pos))
 
@@ -1415,19 +1300,11 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def on_click():
                 count = views.rowCount()
                 files = [views.item(item).text() for item in range(count)]
-                config = {
-                    "freq": n1.currentData(),
-                    "time": lqe.currentData(),
-                    "time_check": qc1.isChecked(),
-                }
+                config = {"freq": n1.currentData(), "time": lqe.currentData(), "time_check": qc1.isChecked()}
                 xc = model.rowCount()
                 for xi, fil in enumerate(files):
                     model.setItem(xc + xi, 0, QStandardItem(fil))
-                    model.setItem(
-                        xc + xi,
-                        1,
-                        QStandardItem(f"{round(os.path.getsize(fil) / 1024, 2)} KB"),
-                    )
+                    model.setItem(xc + xi, 1, QStandardItem(f"{round(os.path.getsize(fil) / 1024, 2)} KB"))
                     model.setItem(xc + xi, 1, QStandardItem(str(config)))
                     model.setItem(xc + xi, 1, QStandardItem(str(config)))
                 wig.tk = thinning_Thread(files, config)
@@ -1444,45 +1321,52 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             "nmea_convert": "NMEA转换",
             "blh_convert": "BLH转换",
             "gps_time_convert": "GPS时间转换",
+            "batch_statistics_convergence_time": "批量统计收敛时间",
             "data_decode": "数据解码",
             "data_thinning": "数据抽稀",
         }
         self.analyze_menu = QMenu("分析", self.menubar)
         self.analyze_menu.setObjectName("analyze_menu")
-        self.analyze_xx = QMenu("基本功能", self.analyze_menu)
-        self.analyze_menu.addMenu(self.analyze_xx)
 
         a = QAction("NMEA提取", self)
         a.triggered.connect(self.open_nmea_leach_page)
-        self.analyze_xx.addAction(a)
+        self.analyze_menu.addAction(a)
 
         a = QAction("NMEA定位状态提取", self)
         a.triggered.connect(self.open_data_leach_page)
-        self.analyze_xx.addAction(a)
+        self.analyze_menu.addAction(a)
 
         a = QAction("NMEA合并", self)
         a.triggered.connect(self.open_nmea_merge_page)
-        self.analyze_xx.addAction(a)
+        self.analyze_menu.addAction(a)
 
         a = QAction("NMEA转换", self)
         a.triggered.connect(self.open_nmea_convert_page)
-        self.analyze_xx.addAction(a)
+        self.analyze_menu.addAction(a)
 
         a = QAction("BLH转换", self)
         a.triggered.connect(self.open_blh_convert_page)
-        self.analyze_xx.addAction(a)
+        self.analyze_menu.addAction(a)
 
         a = QAction("GPS时间转换", self)
         a.triggered.connect(self.open_gps_time_convert_page)
-        self.analyze_xx.addAction(a)
+        self.analyze_menu.addAction(a)
 
-        a = QAction("数据解码", self)
-        a.triggered.connect(self.open_data_decode_page)
-        self.analyze_xx.addAction(a)
+        a = QAction("批量统计收敛时间", self)
+        a.triggered.connect(self.open_batch_statistics_convergence_time_page)
+        self.analyze_menu.addAction(a)
+
+        # a = QAction("定位状态预览", self)
+        # a.triggered.connect(self.open_positioning_preview_page)
+        # self.analyze_menu.addAction(a)
+
+        # a = QAction("数据解码", self)
+        # a.triggered.connect(self.open_data_decode_page)
+        # self.analyze_menu.addAction(a)
 
         a = QAction("数据抽稀", self)
         a.triggered.connect(self.open_data_thinning_page)
-        self.analyze_xx.addAction(a)
+        self.analyze_menu.addAction(a)
 
         # self.analyze_nanl_page = {
         #     "fix_rate": "固定率分析",
@@ -1515,6 +1399,11 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         ac = QAction("通用分析报告", self)
         self.report_menu.addAction(ac)
         ac.triggered.connect(self.open_analysis_report_page)
+
+        # 添加批量报告处理菜单项
+        batch_ac = QAction("批量报告处理", self)
+        self.report_menu.addAction(batch_ac)
+        batch_ac.triggered.connect(self.open_batch_report_page)
 
         dimension_ac = QAction("维度分析报告", self)
         self.report_menu.addAction(dimension_ac)
@@ -1623,11 +1512,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         # 起始时间
         data_layout.addWidget(QLabel("开始时间"), 3, 0, 1, 1)
         start_time = QLineEdit(wig)
-        start_time.setText(
-            (datetime.datetime.now() - datetime.timedelta(days=14)).strftime(
-                "%Y-%m-%d %H:%M:%S"
-            )
-        )
+        start_time.setText((datetime.datetime.now() - datetime.timedelta(days=14)).strftime("%Y-%m-%d %H:%M:%S"))
         # start_time.setRange(0,100000000000000)
         data_layout.addWidget(start_time, 3, 1, 1, 2)
         end_time = QLineEdit(wig)
@@ -1680,13 +1565,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                     item.setCheckable(True)
                     item.setCheckState(Qt.Checked)
                     if file.find("真值") != -1:
-                        item.setIcon(
-                            QIcon(
-                                os.path.join(
-                                    os.path.split(top_path)[0], "resource", "real.png"
-                                )
-                            )
-                        )
+                        item.setIcon(QIcon(os.path.join(os.path.split(top_path)[0], "resource", "real.png")))
                     filelist.appendRow(item)
                     print("icon==>", item.icon())
             # 设置当前文件的版本
@@ -1751,25 +1630,15 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         def on_context_menu(pos):
             menu = QMenu()
             ac = QAction("删除")
-            ac.triggered.connect(
-                lambda: filelist.removeRow(listview.indexAt(pos).row())
-            )
+            ac.triggered.connect(lambda: filelist.removeRow(listview.indexAt(pos).row()))
             menu.addAction(ac)
             bc = QAction("清空")
             bc.triggered.connect(lambda: filelist.clear())
             menu.addAction(bc)
             cc = QAction("设置为真值")
-            cc.triggered.connect(
-                lambda: filelist.item(listview.indexAt(pos).row()).setIcon(
-                    QIcon(
-                        os.path.join(os.path.split(top_path)[0], "resource", "real.png")
-                    )
-                )
-            )
+            cc.triggered.connect(lambda: filelist.item(listview.indexAt(pos).row()).setIcon(QIcon(os.path.join(os.path.split(top_path)[0], "resource", "real.png"))))
             bc = QAction("取消真值设置")
-            bc.triggered.connect(
-                lambda: filelist.item(listview.indexAt(pos).row()).setIcon(QIcon(None))
-            )
+            bc.triggered.connect(lambda: filelist.item(listview.indexAt(pos).row()).setIcon(QIcon(None)))
             menu.addAction(bc)
             menu.addAction(cc)
             menu.exec_(listview.mapToGlobal(pos))
@@ -1782,10 +1651,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         # 创建一个窗口
 
         # 这个窗口id 告诉用于同步的页面
-        _id = config.get(
-            "page_id",
-            uuid.uuid4().hex,
-        )
+        _id = config.get("page_id", uuid.uuid4().hex)
         dialog_id = xid + "_" + _id
         tcls = type(dialog_id, (QDialog,), {"mess": Signal(dict)})
         config["func"] = xid
@@ -1850,31 +1716,18 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         qulity_type.setExclusive(False)
         # 设置固定状态的勾选
 
-        for qid, qname in [
-            (99, "全部"),
-            (4, "固定"),
-            (1, "单点"),
-            (5, "浮点"),
-            (2, "伪距"),
-        ]:
+        for qid, qname in [(99, "全部"), (4, "固定"), (1, "单点"), (5, "浮点"), (2, "伪距")]:
             ac = QCheckBox(qname)
             qulity_type.addButton(ac, qid)
             ac.setChecked(True)
             subsec_layout.addWidget(ac)
         # 添加时间
         iteml = QVBoxLayout(itime)
-        iteml.addWidget(
-            QLabel("时间间隔"),
-        )
+        iteml.addWidget(QLabel("时间间隔"))
         interval = QLineEdit(itime)
         interval.setText("15")
         iteml.addWidget(interval)
-        if xid in [
-            "horizontal_precision",
-            "high_precision",
-            "speed_precision",
-            "steady_precision_of_course",
-        ]:
+        if xid in ["horizontal_precision", "high_precision", "speed_precision", "steady_precision_of_course"]:
             sub_layout.setStretch(0, 8)
             sub_layout.setStretch(1, 2)
         else:
@@ -1893,22 +1746,14 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         time_interval = QWidget(dialog)
         page_layout.addWidget(time_interval, 1, 0)
         time_interval_layout = QHBoxLayout(time_interval)
-        time_interval_layout.addWidget(
-            QLabel("开始时间"),
-        )
+        time_interval_layout.addWidget(QLabel("开始时间"))
         start_time = QLineEdit(time_interval)
         start_time.setText(config["start_time"])
         end_time = QLineEdit(time_interval)
         end_time.setText(config["end_time"])
-        time_interval_layout.addWidget(
-            start_time,
-        )
-        time_interval_layout.addWidget(
-            QLabel("结束时间"),
-        )
-        time_interval_layout.addWidget(
-            end_time,
-        )
+        time_interval_layout.addWidget(start_time)
+        time_interval_layout.addWidget(QLabel("结束时间"))
+        time_interval_layout.addWidget(end_time)
         refresh_btn = QPushButton("刷新", dialog)
 
         # fix_btn = QPushButton("修复时间", dialog)
@@ -1931,16 +1776,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 item = items_model.item(item_index)
                 if item.checkState() == Qt.Checked:
                     config["file_list"].append(item.text())
-            page_view.setUrl(
-                QUrl.fromLocalFile(
-                    os.path.join(
-                        os.path.split(top_path)[0],
-                        "report",
-                        "templates",
-                        "loading.html",
-                    )
-                )
-            )
+            page_view.setUrl(QUrl.fromLocalFile(os.path.join(os.path.split(top_path)[0], "report", "templates", "loading.html")))
             SharedVar.TASKPUSH.put(config)
 
         def on_fix():
@@ -1989,10 +1825,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
         def realase_page():
             # delattr(wig, 'thread' + '_' + _id,)
-            delattr(
-                wig,
-                dialog_id,
-            )
+            delattr(wig, dialog_id)
             dialog.destroy()
             for i in range(wig.tab_lables.count()):
                 if wig.tab_lables.item(i).data(3) == dialog_id:
@@ -2088,9 +1921,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def on_context_menu(pos):
                 menu = QMenu()
                 ac = QAction("删除")
-                ac.triggered.connect(
-                    lambda: views.removeRow(filepanel.indexAt(pos).row())
-                )
+                ac.triggered.connect(lambda: views.removeRow(filepanel.indexAt(pos).row()))
                 menu.addAction(ac)
                 menu.exec_(filepanel.mapToGlobal(pos))
 
@@ -2206,9 +2037,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def on_context_menu(pos):
                 menu = QMenu()
                 ac = QAction("删除")
-                ac.triggered.connect(
-                    lambda: views.removeRow(filepanel.indexAt(pos).row())
-                )
+                ac.triggered.connect(lambda: views.removeRow(filepanel.indexAt(pos).row()))
                 menu.addAction(ac)
                 menu.exec_(filepanel.mapToGlobal(pos))
 
@@ -2275,9 +2104,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                                 f.read(),
                             )
                             script = QWebEngineScript()
-                            brower.page().runJavaScript(
-                                SCRIPT, QWebEngineScript.ApplicationWorld
-                            )
+                            brower.page().runJavaScript(SCRIPT, QWebEngineScript.ApplicationWorld)
                             script.setName(i)
                             script.setSourceCode(SCRIPT)
                             script.setInjectionPoint(QWebEngineScript.DocumentReady)
@@ -2287,16 +2114,10 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
             def start_aging_analysis():
                 count = views.rowCount()
-                files = [
-                    views.item(item).text()
-                    for item in range(count)
-                    if views.item(item).checkState() == Qt.Checked
-                ]
+                files = [views.item(item).text() for item in range(count) if views.item(item).checkState() == Qt.Checked]
 
                 wig.workt = AgingThread(files, left_time.value(), right_time.value())
-                wig.workt.result_ready.connect(
-                    lambda x: brower.setUrl(QUrl.fromLocalFile(x))
-                )
+                wig.workt.result_ready.connect(lambda x: brower.setUrl(QUrl.fromLocalFile(x)))
                 wig.workt.start()
 
             start_btn.clicked.connect(start_aging_analysis)
@@ -2304,9 +2125,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         # QMessageBox.information(self, "提示", "功能开发中....")
 
     def open_in_precision_page(self):
-        wig = self.create_ana_page(
-            self.analyze_nanl_page["in_precision"], "in_precision"
-        )
+        wig = self.create_ana_page(self.analyze_nanl_page["in_precision"], "in_precision")
         if not hasattr(wig, "backend"):
             wig.backend = 1
             # 未初始化
@@ -2340,9 +2159,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def on_context_menu(pos):
                 menu = QMenu()
                 ac = QAction("删除")
-                ac.triggered.connect(
-                    lambda: views.removeRow(filepanel.indexAt(pos).row())
-                )
+                ac.triggered.connect(lambda: views.removeRow(filepanel.indexAt(pos).row()))
                 menu.addAction(ac)
                 menu.exec_(filepanel.mapToGlobal(pos))
 
@@ -2395,18 +2212,10 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
             def start_in_precision_analysis():
                 count = views.rowCount()
-                files = [
-                    views.item(item).text()
-                    for item in range(count)
-                    if views.item(item).checkState() == Qt.Checked
-                ]
+                files = [views.item(item).text() for item in range(count) if views.item(item).checkState() == Qt.Checked]
 
-                wig.workt = in_precision_Thread(
-                    files, left_time.value(), right_time.value()
-                )
-                wig.workt.result_ready.connect(
-                    lambda x: brower.setUrl(QUrl.fromLocalFile(x))
-                )
+                wig.workt = in_precision_Thread(files, left_time.value(), right_time.value())
+                wig.workt.result_ready.connect(lambda x: brower.setUrl(QUrl.fromLocalFile(x)))
                 wig.workt.start()
 
             start_btn.clicked.connect(start_in_precision_analysis)
@@ -2414,9 +2223,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         # QMessageBox.information(self, "提示", "功能开发中....")
 
     def open_horizontal_precision_page(self):
-        wig = self.create_ana_page(
-            self.analyze_nanl_page["horizontal_precision"], "horizontal_precision"
-        )
+        wig = self.create_ana_page(self.analyze_nanl_page["horizontal_precision"], "horizontal_precision")
         if not hasattr(wig, "backend"):
             wig.backend = 1
             # 未初始化
@@ -2450,9 +2257,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def on_context_menu(pos):
                 menu = QMenu()
                 ac = QAction("删除")
-                ac.triggered.connect(
-                    lambda: views.removeRow(filepanel.indexAt(pos).row())
-                )
+                ac.triggered.connect(lambda: views.removeRow(filepanel.indexAt(pos).row()))
                 menu.addAction(ac)
                 menu.exec_(filepanel.mapToGlobal(pos))
 
@@ -2505,26 +2310,16 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
             def start_horizontal_precision_analysis():
                 count = views.rowCount()
-                files = [
-                    views.item(item).text()
-                    for item in range(count)
-                    if views.item(item).checkState() == Qt.Checked
-                ]
+                files = [views.item(item).text() for item in range(count) if views.item(item).checkState() == Qt.Checked]
 
-                wig.workt = Precision_Thread(
-                    files, left_time.value(), right_time.value(), "horizontal_precision"
-                )
-                wig.workt.result_ready.connect(
-                    lambda x: brower.setUrl(QUrl.fromLocalFile(x))
-                )
+                wig.workt = Precision_Thread(files, left_time.value(), right_time.value(), "horizontal_precision")
+                wig.workt.result_ready.connect(lambda x: brower.setUrl(QUrl.fromLocalFile(x)))
                 wig.workt.start()
 
             start_btn.clicked.connect(start_horizontal_precision_analysis)
 
     def open_high_precision_page(self):
-        wig = self.create_ana_page(
-            self.analyze_nanl_page["high_precision"], "high_precision"
-        )
+        wig = self.create_ana_page(self.analyze_nanl_page["high_precision"], "high_precision")
         if not hasattr(wig, "backend"):
             wig.backend = 1
             # 未初始化
@@ -2558,9 +2353,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def on_context_menu(pos):
                 menu = QMenu()
                 ac = QAction("删除")
-                ac.triggered.connect(
-                    lambda: views.removeRow(filepanel.indexAt(pos).row())
-                )
+                ac.triggered.connect(lambda: views.removeRow(filepanel.indexAt(pos).row()))
                 menu.addAction(ac)
                 menu.exec_(filepanel.mapToGlobal(pos))
 
@@ -2613,26 +2406,16 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
             def start_in_precision_analysis():
                 count = views.rowCount()
-                files = [
-                    views.item(item).text()
-                    for item in range(count)
-                    if views.item(item).checkState() == Qt.Checked
-                ]
+                files = [views.item(item).text() for item in range(count) if views.item(item).checkState() == Qt.Checked]
 
-                wig.workt = Precision_Thread(
-                    files, left_time.value(), right_time.value(), "high_precision"
-                )
-                wig.workt.result_ready.connect(
-                    lambda x: brower.setUrl(QUrl.fromLocalFile(x))
-                )
+                wig.workt = Precision_Thread(files, left_time.value(), right_time.value(), "high_precision")
+                wig.workt.result_ready.connect(lambda x: brower.setUrl(QUrl.fromLocalFile(x)))
                 wig.workt.start()
 
             start_btn.clicked.connect(start_in_precision_analysis)
 
     def open_orientation_precision_page(self):
-        wig = self.create_ana_page(
-            self.analyze_nanl_page["orientation_precision"], "orientation_precision"
-        )
+        wig = self.create_ana_page(self.analyze_nanl_page["orientation_precision"], "orientation_precision")
         if not hasattr(wig, "backend"):
             wig.backend = 1
             # 未初始化
@@ -2666,9 +2449,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def on_context_menu(pos):
                 menu = QMenu()
                 ac = QAction("删除")
-                ac.triggered.connect(
-                    lambda: views.removeRow(filepanel.indexAt(pos).row())
-                )
+                ac.triggered.connect(lambda: views.removeRow(filepanel.indexAt(pos).row()))
                 menu.addAction(ac)
                 menu.exec_(filepanel.mapToGlobal(pos))
 
@@ -2714,27 +2495,17 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
             def start_orientation_precision_analysis():
                 count = views.rowCount()
-                files = [
-                    views.item(item).text()
-                    for item in range(count)
-                    if views.item(item).checkState() == Qt.Checked
-                ]
+                files = [views.item(item).text() for item in range(count) if views.item(item).checkState() == Qt.Checked]
 
-                wig.workt = orientation_precision_Thread(
-                    files, left_time.value(), right_time.value()
-                )
-                wig.workt.result_ready.connect(
-                    lambda x: brower.setUrl(QUrl.fromLocalFile(x))
-                )
+                wig.workt = orientation_precision_Thread(files, left_time.value(), right_time.value())
+                wig.workt.result_ready.connect(lambda x: brower.setUrl(QUrl.fromLocalFile(x)))
                 wig.workt.start()
 
             start_btn.clicked.connect(start_orientation_precision_analysis)
         # QMessageBox.information(self, "提示", "功能开发中....")
 
     def open_speed_precision_page(self):
-        wig = self.create_ana_page(
-            self.analyze_nanl_page["speed_precision"], "speed_precision"
-        )
+        wig = self.create_ana_page(self.analyze_nanl_page["speed_precision"], "speed_precision")
         if not hasattr(wig, "backend"):
             wig.backend = 1
             # 未初始化
@@ -2768,9 +2539,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def on_context_menu(pos):
                 menu = QMenu()
                 ac = QAction("删除")
-                ac.triggered.connect(
-                    lambda: views.removeRow(filepanel.indexAt(pos).row())
-                )
+                ac.triggered.connect(lambda: views.removeRow(filepanel.indexAt(pos).row()))
                 menu.addAction(ac)
                 menu.exec_(filepanel.mapToGlobal(pos))
 
@@ -2823,26 +2592,16 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
             def start_in_precision_analysis():
                 count = views.rowCount()
-                files = [
-                    views.item(item).text()
-                    for item in range(count)
-                    if views.item(item).checkState() == Qt.Checked
-                ]
+                files = [views.item(item).text() for item in range(count) if views.item(item).checkState() == Qt.Checked]
 
-                wig.workt = Precision_Thread(
-                    files, left_time.value(), right_time.value(), "speed_precision"
-                )
-                wig.workt.result_ready.connect(
-                    lambda x: brower.setUrl(QUrl.fromLocalFile(x))
-                )
+                wig.workt = Precision_Thread(files, left_time.value(), right_time.value(), "speed_precision")
+                wig.workt.result_ready.connect(lambda x: brower.setUrl(QUrl.fromLocalFile(x)))
                 wig.workt.start()
 
             start_btn.clicked.connect(start_in_precision_analysis)
 
     def open_recovery_time_page(self):
-        wig = self.create_ana_page(
-            self.analyze_nanl_page["recovery_time"], "recovery_time"
-        )
+        wig = self.create_ana_page(self.analyze_nanl_page["recovery_time"], "recovery_time")
         if not hasattr(wig, "backend"):
             wig.backend = 1
             # 未初始化
@@ -2876,9 +2635,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def on_context_menu(pos):
                 menu = QMenu()
                 ac = QAction("删除")
-                ac.triggered.connect(
-                    lambda: views.removeRow(filepanel.indexAt(pos).row())
-                )
+                ac.triggered.connect(lambda: views.removeRow(filepanel.indexAt(pos).row()))
                 menu.addAction(ac)
                 menu.exec_(filepanel.mapToGlobal(pos))
 
@@ -2927,18 +2684,10 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
             def start_orientation_precision_analysis():
                 count = views.rowCount()
-                files = [
-                    views.item(item).text()
-                    for item in range(count)
-                    if views.item(item).checkState() == Qt.Checked
-                ]
+                files = [views.item(item).text() for item in range(count) if views.item(item).checkState() == Qt.Checked]
 
-                wig.workt = LockTimeReleaseThread(
-                    files, left_time.value(), right_time.value(), time_limit.value()
-                )
-                wig.workt.result_ready.connect(
-                    lambda x: brower.setUrl(QUrl.fromLocalFile(x))
-                )
+                wig.workt = LockTimeReleaseThread(files, left_time.value(), right_time.value(), time_limit.value())
+                wig.workt.result_ready.connect(lambda x: brower.setUrl(QUrl.fromLocalFile(x)))
                 wig.workt.start()
 
             start_btn.clicked.connect(start_orientation_precision_analysis)
@@ -2950,11 +2699,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         wig = self.create_ana_page(self.analyze_nanl_page["rtk"], "rtk")
         if not hasattr(wig, "backend"):
             # 查找程序
-            program = os.path.join(
-                os.path.split(os.path.dirname(os.path.abspath(__file__)))[0],
-                "extra",
-                "rtkconv.exe",
-            )
+            program = os.path.join(os.path.split(os.path.dirname(os.path.abspath(__file__)))[0], "extra", "rtkconv.exe")
             wig.backend = QProcess(self)
             wig.backend.start(program)
 
@@ -2976,6 +2721,17 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             lay.addWidget(self.online_report.widt)
             self.online_report.setWindowTitle("上线报告")
         self.online_report.show()
+
+    def open_batch_report_page(self):
+        """打开批量报告处理页面"""
+        wig = self.create_ana_page("批量报告处理", "batch_report")
+        if not hasattr(wig, "backend"):
+            wig.backend = 1
+            # 创建批量报告处理界面
+            layout = QVBoxLayout(wig)
+            batch_widget = BatchReportWidget(wig)
+            layout.addWidget(batch_widget)
+            wig.batch_widget = batch_widget
 
     def open_dimension_report_page(self):
         wig = self.create_ana_page("维度分析报告", "dimension_report")
@@ -3053,48 +2809,22 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 """
                 # 判断任务处理状态，处理中无法再点击确定
                 if self.is_processing:
-                    QMessageBox.information(
-                        wig, "提示", "数据处理中，请稍后再试。", QMessageBox.Ok
-                    )
+                    QMessageBox.information(wig, "提示", "数据处理中，请稍后再试。", QMessageBox.Ok)
                     return
                 if not folder.text():
-                    QMessageBox.information(
-                        wig, "提示", "请选择文件路径!", QMessageBox.Ok
-                    )
+                    QMessageBox.information(wig, "提示", "请选择文件路径!", QMessageBox.Ok)
                     return
 
                 # 重置状态
                 self.is_processing = True
-                self.config.update(
-                    {
-                        "path": folder.text(),
-                        "service_mode": [
-                            btn.text()
-                            for btn in service_mode.buttons()
-                            if btn.isChecked()
-                        ],
-                        "device_mode": [
-                            btn.text()
-                            for btn in device_mode.buttons()
-                            if btn.isChecked()
-                        ],
-                    }
-                )
+                self.config.update({"path": folder.text(), "service_mode": [btn.text() for btn in service_mode.buttons() if btn.isChecked()], "device_mode": [btn.text() for btn in device_mode.buttons() if btn.isChecked()]})
 
                 print("页面选择的配置信息为：", self.config)
 
                 # 立即在列表中添加信息，状态为“处理中”
                 self.row_position = model.rowCount()
 
-                model.appendRow(
-                    [
-                        QStandardItem(self.config["path"]),
-                        QStandardItem(str(self.config["service_mode"])),
-                        QStandardItem(str(self.config["device_mode"])),
-                        QStandardItem(""),
-                        QStandardItem("处理中"),
-                    ]
-                )
+                model.appendRow([QStandardItem(self.config["path"]), QStandardItem(str(self.config["service_mode"])), QStandardItem(str(self.config["device_mode"])), QStandardItem(""), QStandardItem("处理中")])
                 # 设置居中对齐
                 for col in range(model.columnCount()):
                     item = model.item(self.row_position, col)
@@ -3124,19 +2854,11 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 def on_message(message):
                     if message.get("file"):
                         # 查找刚刚添加的行，并更新文件路径和状态
-                        model.setItem(
-                            self.row_position, 3, QStandardItem(message.get("file"))
-                        )  # 更新文件路径
-                        model.setItem(
-                            self.row_position, 4, QStandardItem("完成")
-                        )  # 更新状态为“成功”
+                        model.setItem(self.row_position, 3, QStandardItem(message.get("file")))  # 更新文件路径
+                        model.setItem(self.row_position, 4, QStandardItem("完成"))  # 更新状态为“成功”
                     else:
-                        model.setItem(
-                            self.row_position, 4, QStandardItem("失败")
-                        )  # 更新状态为“失败”
-                        QMessageBox.information(
-                            wig, "提示", message.get("msg"), QMessageBox.Ok
-                        )
+                        model.setItem(self.row_position, 4, QStandardItem("失败"))  # 更新状态为“失败”
+                        QMessageBox.information(wig, "提示", message.get("msg"), QMessageBox.Ok)
 
                 wig.task.moveToThread(wig.task_thread)
                 wig.task.message.connect(on_message)
@@ -3150,15 +2872,9 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                         # 创建和显示任务取消中的弹窗
                         self.cancel_dialog = QMessageBox(wig)
                         self.cancel_dialog.setWindowTitle("任务取消中")
-                        self.cancel_dialog.setText(
-                            "任务取消中，正在终止进程，请稍等几秒钟..."
-                        )
-                        self.cancel_dialog.setStandardButtons(
-                            QMessageBox.StandardButton.Ok
-                        )
-                        self.cancel_dialog.button(
-                            QMessageBox.StandardButton.Ok
-                        ).setEnabled(False)
+                        self.cancel_dialog.setText("任务取消中，正在终止进程，请稍等几秒钟...")
+                        self.cancel_dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+                        self.cancel_dialog.button(QMessageBox.StandardButton.Ok).setEnabled(False)
                         self.cancel_dialog.show()
 
                         # 强制刷新界面以确保弹窗正确显示内容
@@ -3176,17 +2892,13 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                                 self.cancel_dialog.close()
 
                             # 提示用户任务已取消
-                            QMessageBox.information(
-                                wig, "提示", "任务已取消！", QMessageBox.Ok
-                            )
+                            QMessageBox.information(wig, "提示", "任务已取消！", QMessageBox.Ok)
                             self.is_processing = False
 
                         wig.task.canceled.connect(on_worker_canaled)
 
                 else:
-                    QMessageBox.information(
-                        wig, "提示", "没有开始的任务，无法取消！", QMessageBox.Ok
-                    )
+                    QMessageBox.information(wig, "提示", "没有开始的任务，无法取消！", QMessageBox.Ok)
                     return
 
             cancel_btn.clicked.connect(canal_task)
@@ -3199,9 +2911,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             # 未初始化
             wigl = QVBoxLayout(wig)
             # 数据配置
-            config = QGroupBox(
-                wig,
-            )
+            config = QGroupBox(wig)
             wigl.addWidget(config)
             configl = QGridLayout(config)
             configl.addWidget(QLabel("报告名称"), 0, 0, 1, 1)
@@ -3252,12 +2962,13 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             report_mode.addButton(QCheckBox("模式四"), 4)
             report_mode.addButton(QCheckBox("误差图"), 5)
             report_mode.addButton(QCheckBox("浮点精度"), 6)  # 新增浮点精度选项
+            report_mode.addButton(QCheckBox("失锁计算"), 7)  # 新增失锁计算选项
             # 允许多选
             report_mode.setExclusive(False)
             for btni, btn in enumerate(report_mode.buttons(), 1):
                 if btni <= 5:  # 前5个按钮放在第一行
                     configl.addWidget(btn, 3, btni, 1, 1)
-                else:  # 第6个按钮放在第二行
+                else:  # 第6、7个按钮放在第二行
                     configl.addWidget(btn, 4, btni - 5, 1, 1)
 
             # 速度要求
@@ -3266,9 +2977,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             speed.setText("-1")
             speed.setMaximumWidth(65)
             configl.addWidget(speed, 5, 1, 1, 1)
-            configl.addWidget(
-                QLabel("m/s   (卫导数据处理需限制速度>10m/s)"), 5, 2, 1, 4
-            )
+            configl.addWidget(QLabel("m/s   (卫导数据处理需限制速度>10m/s)"), 5, 2, 1, 4)
 
             # 水平固定错误阈值
             configl.addWidget(QLabel("水平固定错误阈值>"), 6, 0, 1, 1)
@@ -3302,9 +3011,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             configl.addWidget(QLabel("开始时间"), 8, 0, 1, 1)
             left_time = QLineEdit()
             right_time = QLineEdit()
-            left_time.setText(
-                f"{(datetime.date.today() - datetime.timedelta(days=1)).strftime('%Y-%m-%d')} 00:00:00"
-            )
+            left_time.setText(f"{(datetime.date.today() - datetime.timedelta(days=1)).strftime('%Y-%m-%d')} 00:00:00")
             right_time.setText(f"{datetime.date.today().strftime('%Y-%m-%d')} 23:59:59")
             configl.addWidget(left_time, 8, 1, 1, 2)
             configl.addWidget(QLabel("结束时间"), 8, 4, 1, 1)
@@ -3331,11 +3038,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 filelist.clear()
                 for root, dirs, files in os.walk(folder):
                     for file in files:
-                        if (
-                            file.endswith(".txt")
-                            or file.endswith(".nmea")
-                            or file.endswith(".NMEA")
-                        ):
+                        if file.endswith(".txt") or file.endswith(".nmea") or file.endswith(".NMEA"):
 
                             # 展示文件路径和文件名
                             # item = QStandardItem(os.path.join(root, file))
@@ -3346,15 +3049,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                             item.setCheckable(True)
                             item.setCheckState(Qt.Checked)
                             if file.find("真值") != -1:
-                                item.setIcon(
-                                    QIcon(
-                                        os.path.join(
-                                            os.path.split(top_path)[0],
-                                            "resource",
-                                            "real.png",
-                                        )
-                                    )
-                                )
+                                item.setIcon(QIcon(os.path.join(os.path.split(top_path)[0], "resource", "real.png")))
                             filelist.appendRow(item)
 
             # 设置当前文件的版本
@@ -3365,29 +3060,15 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             def on_context_menu(pos):
                 menu = QMenu()
                 ac = QAction("删除")
-                ac.triggered.connect(
-                    lambda: filelist.removeRow(listview.indexAt(pos).row())
-                )
+                ac.triggered.connect(lambda: filelist.removeRow(listview.indexAt(pos).row()))
                 menu.addAction(ac)
                 bc = QAction("清空")
                 bc.triggered.connect(lambda: filelist.clear())
                 menu.addAction(bc)
                 cc = QAction("设置为真值")
-                cc.triggered.connect(
-                    lambda: filelist.item(listview.indexAt(pos).row()).setIcon(
-                        QIcon(
-                            os.path.join(
-                                os.path.split(top_path)[0], "resource", "real.png"
-                            )
-                        )
-                    )
-                )
+                cc.triggered.connect(lambda: filelist.item(listview.indexAt(pos).row()).setIcon(QIcon(os.path.join(os.path.split(top_path)[0], "resource", "real.png"))))
                 bc = QAction("取消真值设置")
-                bc.triggered.connect(
-                    lambda: filelist.item(listview.indexAt(pos).row()).setIcon(
-                        QIcon(None)
-                    )
-                )
+                bc.triggered.connect(lambda: filelist.item(listview.indexAt(pos).row()).setIcon(QIcon(None)))
                 menu.addAction(bc)
                 menu.addAction(cc)
                 menu.exec_(listview.mapToGlobal(pos))
@@ -3401,14 +3082,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             model = QStandardItemModel()
 
             # 列名称
-            columns = [
-                "报告名称",
-                "测试路线",
-                "报告模式",
-                "时间区间",
-                "结果文件",
-                "状态",
-            ]
+            columns = ["报告名称", "测试路线", "报告模式", "时间区间", "结果文件", "状态"]
             model.setHorizontalHeaderLabels(columns)
             result.setModel(model)
 
@@ -3429,35 +3103,19 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 """
                 # 判断任务处理状态，处理中无法再点击确定
                 if self.is_processing:
-                    QMessageBox.information(
-                        wig, "提示", "数据处理中，请稍后再试。", QMessageBox.Ok
-                    )
+                    QMessageBox.information(wig, "提示", "数据处理中，请稍后再试。", QMessageBox.Ok)
                     return
 
                 # 重置状态
                 self.is_processing = True
 
                 # 获取选择的测试文件
-                a_selected_files = [
-                    item.data(Qt.UserRole)
-                    for item in filelist.findItems("", Qt.MatchContains)
-                    if item.checkState() == Qt.CheckState.Checked
-                    and item.icon().isNull()
-                ]
+                a_selected_files = [item.data(Qt.UserRole) for item in filelist.findItems("", Qt.MatchContains) if item.checkState() == Qt.CheckState.Checked and item.icon().isNull()]
 
                 # 从 self.config 中获取补偿数据
-                pitch_er_dict = {
-                    file: self.config.get("pitch_er", {}).get(file, 0)
-                    for file in a_selected_files
-                }
-                roll_er_dict = {
-                    file: self.config.get("roll_er", {}).get(file, 0)
-                    for file in a_selected_files
-                }
-                yaw_er_dict = {
-                    file: self.config.get("yaw_er", {}).get(file, 0)
-                    for file in a_selected_files
-                }
+                pitch_er_dict = {file: self.config.get("pitch_er", {}).get(file, 0) for file in a_selected_files}
+                roll_er_dict = {file: self.config.get("roll_er", {}).get(file, 0) for file in a_selected_files}
+                yaw_er_dict = {file: self.config.get("yaw_er", {}).get(file, 0) for file in a_selected_files}
 
                 self.config.update(
                     {
@@ -3465,11 +3123,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                         "route": route.text(),
                         "data_type": data_type.checkedId(),
                         "truth_data_type": truth_data_type.checkedId(),
-                        "report_mode": [
-                            report_mode.id(btn)
-                            for btn in report_mode.buttons()
-                            if btn.isChecked()
-                        ],
+                        "report_mode": [report_mode.id(btn) for btn in report_mode.buttons() if btn.isChecked()],
                         "start_time": left_time.text(),
                         "end_time": right_time.text(),
                         "speed": speed.text(),
@@ -3478,12 +3132,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                         "pitch_er": pitch_er_dict,
                         "roll_er": roll_er_dict,
                         "yaw_er": yaw_er_dict,
-                        "realfile": [
-                            item.data(Qt.UserRole)
-                            for item in filelist.findItems("", Qt.MatchContains)
-                            if item.checkState() == Qt.CheckState.Checked
-                            and not item.icon().isNull()
-                        ],
+                        "realfile": [item.data(Qt.UserRole) for item in filelist.findItems("", Qt.MatchContains) if item.checkState() == Qt.CheckState.Checked and not item.icon().isNull()],
                         "files": a_selected_files,
                         "version": wig.fileversion,
                     }
@@ -3492,12 +3141,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 if len(self.config["realfile"]) == 1:
                     self.config["realfile"] = self.config["realfile"][0]
                 else:
-                    QMessageBox.information(
-                        wig,
-                        "提示",
-                        "选择的真值文件数量不正确，应该只选择一个真值文件，请重新选择文件！",
-                        QMessageBox.Ok,
-                    )
+                    QMessageBox.information(wig, "提示", "选择的真值文件数量不正确，应该只选择一个真值文件，请重新选择文件！", QMessageBox.Ok)
                     self.is_processing = False  # 重置状态为 False
                     return
 
@@ -3509,9 +3153,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                         QStandardItem(self.config["name"]),
                         QStandardItem(self.config["route"]),
                         QStandardItem(str(self.config["report_mode"])),
-                        QStandardItem(
-                            f"{self.config['start_time']}-{self.config['end_time']}"
-                        ),
+                        QStandardItem(f"{self.config['start_time']}-{self.config['end_time']}"),
                         QStandardItem(""),  # 结果文件还未生成
                         QStandardItem("处理中......"),  # 设置状态为“处理中”
                     ]
@@ -3538,19 +3180,11 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 def on_message(message):
                     if message.get("file"):
                         # 查找刚刚添加的行，并更新文件路径和状态
-                        model.setItem(
-                            self.row_position, 4, QStandardItem(message.get("file"))
-                        )  # 更新文件路径
-                        model.setItem(
-                            self.row_position, 5, QStandardItem("完成")
-                        )  # 更新状态为“成功”
+                        model.setItem(self.row_position, 4, QStandardItem(message.get("file")))  # 更新文件路径
+                        model.setItem(self.row_position, 5, QStandardItem("完成"))  # 更新状态为“成功”
                     else:
-                        model.setItem(
-                            self.row_position, 5, QStandardItem("失败")
-                        )  # 更新状态为“失败”
-                        QMessageBox.information(
-                            wig, "提示", message.get("msg"), QMessageBox.Ok
-                        )
+                        model.setItem(self.row_position, 5, QStandardItem("失败"))  # 更新状态为“失败”
+                        QMessageBox.information(wig, "提示", message.get("msg"), QMessageBox.Ok)
 
                 wig.task.moveToThread(wig.task_thread)
                 wig.task.message.connect(on_message)
@@ -3564,19 +3198,9 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 @return:
                 """
                 # 获取选择的测试文件
-                selected_files = [
-                    item.data(Qt.UserRole)
-                    for item in filelist.findItems("", Qt.MatchContains)
-                    if item.checkState() == Qt.CheckState.Checked
-                    and item.icon().isNull()
-                ]
+                selected_files = [item.data(Qt.UserRole) for item in filelist.findItems("", Qt.MatchContains) if item.checkState() == Qt.CheckState.Checked and item.icon().isNull()]
                 if not selected_files:
-                    QMessageBox.warning(
-                        wig,
-                        "提示",
-                        "请先勾选右侧列表内的测试文件之后再进行姿态补偿配置！",
-                        QMessageBox.StandardButton.Ok,
-                    )
+                    QMessageBox.warning(wig, "提示", "请先勾选右侧列表内的测试文件之后再进行姿态补偿配置！", QMessageBox.StandardButton.Ok)
                     return
 
                 dialog = QDialog()
@@ -3584,18 +3208,9 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 layout = QGridLayout()
 
                 # 从 self.config 中获取补偿数据
-                pitch_er_inputs = {
-                    file: self.config.get("pitch_er", {}).get(file, 0)
-                    for file in selected_files
-                }
-                roll_er_inputs = {
-                    file: self.config.get("roll_er", {}).get(file, 0)
-                    for file in selected_files
-                }
-                yaw_er_inputs = {
-                    file: self.config.get("yaw_er", {}).get(file, 0)
-                    for file in selected_files
-                }
+                pitch_er_inputs = {file: self.config.get("pitch_er", {}).get(file, 0) for file in selected_files}
+                roll_er_inputs = {file: self.config.get("roll_er", {}).get(file, 0) for file in selected_files}
+                yaw_er_inputs = {file: self.config.get("yaw_er", {}).get(file, 0) for file in selected_files}
 
                 # 遍历测试文件列表内的文件
                 row = 0
@@ -3603,40 +3218,23 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                     # 提取文件名而不展示路径
                     filename = os.path.basename(file)
                     # 显示文件名在单独一行
-                    layout.addWidget(
-                        QLabel(f"【{filename}】"), row, 0, 1, 6
-                    )  # 文件名占据整行，1行3列
+                    layout.addWidget(QLabel(f"【{filename}】"), row, 0, 1, 6)  # 文件名占据整行，1行3列
                     # 下一行
                     row += 1
                     # 在下一行显示 pitch, roll, yaw，并放在同一行
                     layout.addWidget(QLabel("Pitch (°):"), row, 0)
                     pitch_input = QLineEdit()
-                    pitch_input.setText(
-                        str(int(pitch_er_inputs[file]))
-                        if isinstance(pitch_er_inputs[file], (float, int))
-                        and pitch_er_inputs[file] == int(pitch_er_inputs[file])
-                        else str(pitch_er_inputs[file])
-                    )
+                    pitch_input.setText(str(int(pitch_er_inputs[file])) if isinstance(pitch_er_inputs[file], (float, int)) and pitch_er_inputs[file] == int(pitch_er_inputs[file]) else str(pitch_er_inputs[file]))
                     layout.addWidget(pitch_input, row, 1)
                     pitch_er_inputs[file] = pitch_input
                     layout.addWidget(QLabel("Roll (°):"), row, 2)
                     roll_input = QLineEdit()
-                    roll_input.setText(
-                        str(int(roll_er_inputs[file]))
-                        if isinstance(roll_er_inputs[file], (float, int))
-                        and roll_er_inputs[file] == int(roll_er_inputs[file])
-                        else str(roll_er_inputs[file])
-                    )
+                    roll_input.setText(str(int(roll_er_inputs[file])) if isinstance(roll_er_inputs[file], (float, int)) and roll_er_inputs[file] == int(roll_er_inputs[file]) else str(roll_er_inputs[file]))
                     layout.addWidget(roll_input, row, 3)
                     roll_er_inputs[file] = roll_input
                     layout.addWidget(QLabel("Yaw (°):"), row, 4)
                     yaw_input = QLineEdit()
-                    yaw_input.setText(
-                        str(int(yaw_er_inputs[file]))
-                        if isinstance(yaw_er_inputs[file], (float, int))
-                        and yaw_er_inputs[file] == int(yaw_er_inputs[file])
-                        else str(yaw_er_inputs[file])
-                    )
+                    yaw_input.setText(str(int(yaw_er_inputs[file])) if isinstance(yaw_er_inputs[file], (float, int)) and yaw_er_inputs[file] == int(yaw_er_inputs[file]) else str(yaw_er_inputs[file]))
                     layout.addWidget(yaw_input, row, 5)
                     yaw_er_inputs[file] = yaw_input
                     row += 1  # 下一行
@@ -3655,11 +3253,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                         pitch_er_value = pitch_er_inputs[submit_file].text()
                         roll_er_value = roll_er_inputs[submit_file].text()
                         yaw_er_value = yaw_er_inputs[submit_file].text()
-                        submit_compensations[submit_file] = {
-                            "pitch_er": float(pitch_er_value) if pitch_er_value else 0,
-                            "roll_er": float(roll_er_value) if roll_er_value else 0,
-                            "yaw_er": float(yaw_er_value) if yaw_er_value else 0,
-                        }
+                        submit_compensations[submit_file] = {"pitch_er": float(pitch_er_value) if pitch_er_value else 0, "roll_er": float(roll_er_value) if roll_er_value else 0, "yaw_er": float(yaw_er_value) if yaw_er_value else 0}
                     return submit_compensations
 
                     # 定义清除按钮的槽函数
@@ -3678,27 +3272,12 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 if button_result == QDialog.Accepted:
                     compensations = on_submit()  # 只有点击“确定”时才获取补偿数据
                     # 重新获取姿态补偿值
-                    pitch_er_dict = {
-                        file: compensations.get(file, {}).get("pitch_er", 0)
-                        for file in selected_files
-                    }
-                    roll_er_dict = {
-                        file: compensations.get(file, {}).get("roll_er", 0)
-                        for file in selected_files
-                    }
-                    yaw_er_dict = {
-                        file: compensations.get(file, {}).get("yaw_er", 0)
-                        for file in selected_files
-                    }
+                    pitch_er_dict = {file: compensations.get(file, {}).get("pitch_er", 0) for file in selected_files}
+                    roll_er_dict = {file: compensations.get(file, {}).get("roll_er", 0) for file in selected_files}
+                    yaw_er_dict = {file: compensations.get(file, {}).get("yaw_er", 0) for file in selected_files}
 
                     # 更新配置中的补偿数据
-                    self.config.update(
-                        {
-                            "pitch_er": pitch_er_dict,
-                            "roll_er": roll_er_dict,
-                            "yaw_er": yaw_er_dict,
-                        }
-                    )
+                    self.config.update({"pitch_er": pitch_er_dict, "roll_er": roll_er_dict, "yaw_er": yaw_er_dict})
                 else:
                     return
 
@@ -3708,19 +3287,9 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 @return:
                 """
                 # 获取选择的测试文件
-                selected_files = [
-                    item.data(Qt.UserRole)
-                    for item in filelist.findItems("", Qt.MatchContains)
-                    if item.checkState() == Qt.CheckState.Checked
-                    and item.icon().isNull()
-                ]
+                selected_files = [item.data(Qt.UserRole) for item in filelist.findItems("", Qt.MatchContains) if item.checkState() == Qt.CheckState.Checked and item.icon().isNull()]
                 if not selected_files:
-                    QMessageBox.warning(
-                        wig,
-                        "提示",
-                        "请先勾选右侧列表内的测试文件之后再进行距离补偿配置！",
-                        QMessageBox.StandardButton.Ok,
-                    )
+                    QMessageBox.warning(wig, "提示", "请先勾选右侧列表内的测试文件之后再进行距离补偿配置！", QMessageBox.StandardButton.Ok)
                     return
 
                 dialog = QDialog()
@@ -3728,14 +3297,8 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 layout = QGridLayout()
 
                 # 从 self.config 中获取补偿数据
-                horizontal_dist_inputs = {
-                    file: self.config.get("horizontal_dist", {}).get(file, 0)
-                    for file in selected_files
-                }
-                vertical_dist_inputs = {
-                    file: self.config.get("vertical_dist", {}).get(file, 0)
-                    for file in selected_files
-                }
+                horizontal_dist_inputs = {file: self.config.get("horizontal_dist", {}).get(file, 0) for file in selected_files}
+                vertical_dist_inputs = {file: self.config.get("vertical_dist", {}).get(file, 0) for file in selected_files}
 
                 # 遍历测试文件列表内的文件
                 row = 0
@@ -3743,33 +3306,19 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                     # 提取文件名而不展示路径
                     filename = os.path.basename(file)
                     # 显示文件名在单独一行
-                    layout.addWidget(
-                        QLabel(f"【{filename}】"), row, 0, 1, 4
-                    )  # 文件名占据整行
+                    layout.addWidget(QLabel(f"【{filename}】"), row, 0, 1, 4)  # 文件名占据整行
                     # 下一行
                     row += 1
                     # 在下一行显示水平距离和高程补偿，并放在同一行
                     layout.addWidget(QLabel("水平误差补偿 (m):"), row, 0)
                     horizontal_input = QLineEdit()
-                    horizontal_input.setText(
-                        str(int(horizontal_dist_inputs[file]))
-                        if isinstance(horizontal_dist_inputs[file], (float, int))
-                        and horizontal_dist_inputs[file]
-                        == int(horizontal_dist_inputs[file])
-                        else str(horizontal_dist_inputs[file])
-                    )
+                    horizontal_input.setText(str(int(horizontal_dist_inputs[file])) if isinstance(horizontal_dist_inputs[file], (float, int)) and horizontal_dist_inputs[file] == int(horizontal_dist_inputs[file]) else str(horizontal_dist_inputs[file]))
                     layout.addWidget(horizontal_input, row, 1)
                     horizontal_dist_inputs[file] = horizontal_input
 
                     layout.addWidget(QLabel("高程误差补偿 (m):"), row, 2)
                     vertical_input = QLineEdit()
-                    vertical_input.setText(
-                        str(int(vertical_dist_inputs[file]))
-                        if isinstance(vertical_dist_inputs[file], (float, int))
-                        and vertical_dist_inputs[file]
-                        == int(vertical_dist_inputs[file])
-                        else str(vertical_dist_inputs[file])
-                    )
+                    vertical_input.setText(str(int(vertical_dist_inputs[file])) if isinstance(vertical_dist_inputs[file], (float, int)) and vertical_dist_inputs[file] == int(vertical_dist_inputs[file]) else str(vertical_dist_inputs[file]))
                     layout.addWidget(vertical_input, row, 3)
                     vertical_dist_inputs[file] = vertical_input
                     row += 1  # 下一行
@@ -3785,20 +3334,9 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 def on_submit():
                     submit_compensations = {}
                     for submit_file in selected_files:
-                        horizontal_dist_value = horizontal_dist_inputs[
-                            submit_file
-                        ].text()
+                        horizontal_dist_value = horizontal_dist_inputs[submit_file].text()
                         vertical_dist_value = vertical_dist_inputs[submit_file].text()
-                        submit_compensations[submit_file] = {
-                            "horizontal_dist": (
-                                float(horizontal_dist_value)
-                                if horizontal_dist_value
-                                else 0
-                            ),
-                            "vertical_dist": (
-                                float(vertical_dist_value) if vertical_dist_value else 0
-                            ),
-                        }
+                        submit_compensations[submit_file] = {"horizontal_dist": (float(horizontal_dist_value) if horizontal_dist_value else 0), "vertical_dist": (float(vertical_dist_value) if vertical_dist_value else 0)}
                     return submit_compensations
 
                 def on_clear():
@@ -3814,22 +3352,11 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 if button_result == QDialog.Accepted:
                     compensations = on_submit()  # 只有点击"确定"时才获取补偿数据
                     # 重新获取距离补偿值
-                    horizontal_dist_dict = {
-                        file: compensations.get(file, {}).get("horizontal_dist", 0)
-                        for file in selected_files
-                    }
-                    vertical_dist_dict = {
-                        file: compensations.get(file, {}).get("vertical_dist", 0)
-                        for file in selected_files
-                    }
+                    horizontal_dist_dict = {file: compensations.get(file, {}).get("horizontal_dist", 0) for file in selected_files}
+                    vertical_dist_dict = {file: compensations.get(file, {}).get("vertical_dist", 0) for file in selected_files}
 
                     # 更新配置中的补偿数据
-                    self.config.update(
-                        {
-                            "horizontal_dist": horizontal_dist_dict,
-                            "vertical_dist": vertical_dist_dict,
-                        }
-                    )
+                    self.config.update({"horizontal_dist": horizontal_dist_dict, "vertical_dist": vertical_dist_dict})
                 else:
                     return
 
@@ -3839,15 +3366,9 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                         # 创建和显示任务取消中的弹窗
                         self.cancel_dialog = QMessageBox(wig)
                         self.cancel_dialog.setWindowTitle("任务取消中")
-                        self.cancel_dialog.setText(
-                            "任务取消中，正在终止进程，请稍等几秒钟..."
-                        )
-                        self.cancel_dialog.setStandardButtons(
-                            QMessageBox.StandardButton.Ok
-                        )
-                        self.cancel_dialog.button(
-                            QMessageBox.StandardButton.Ok
-                        ).setEnabled(False)
+                        self.cancel_dialog.setText("任务取消中，正在终止进程，请稍等几秒钟...")
+                        self.cancel_dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+                        self.cancel_dialog.button(QMessageBox.StandardButton.Ok).setEnabled(False)
                         self.cancel_dialog.show()
 
                         # 强制刷新界面以确保弹窗正确显示内容
@@ -3865,44 +3386,27 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                                 self.cancel_dialog.close()
 
                             # 提示用户任务已取消
-                            QMessageBox.information(
-                                wig, "提示", "任务已取消！", QMessageBox.Ok
-                            )
+                            QMessageBox.information(wig, "提示", "任务已取消！", QMessageBox.Ok)
                             self.is_processing = False
 
                         wig.task.canceled.connect(on_worker_canaled)
 
                 else:
-                    QMessageBox.information(
-                        wig, "提示", "没有开始的任务，无法取消！", QMessageBox.Ok
-                    )
+                    QMessageBox.information(wig, "提示", "没有开始的任务，无法取消！", QMessageBox.Ok)
                     return
 
             compensation_btn.clicked.connect(open_compensation_config_page)
-            distance_compensation_btn.clicked.connect(
-                open_distance_compensation_config_page
-            )
+            distance_compensation_btn.clicked.connect(open_distance_compensation_config_page)
             cancel_btn.clicked.connect(canal_task)
             accept_btn.clicked.connect(execute2excel)
 
     def delete_current_device_status(self):
         for rowi in range(self.deviceQGridLayout.rowCount()):
             for coli in range(self.deviceQGridLayout.columnCount()):
-                if (
-                    self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None
-                    and self.deviceQGridLayout.itemAtPosition(
-                        rowi, coli
-                    ).wid.__class__.__name__
-                    != "AddDeviceFrame"
-                ):
+                if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None and self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ != "AddDeviceFrame":
                     device = self.deviceQGridLayout.itemAtPosition(rowi, coli).widget()
-                    if (
-                        device.checkBox.checkState() == Qt.CheckState.Checked
-                        and device.islive
-                    ):
-                        QMessageBox.information(
-                            self, "请先停止采集设备", "无法删除", QMessageBox.Ok
-                        )
+                    if device.checkBox.checkState() == Qt.CheckState.Checked and device.islive:
+                        QMessageBox.information(self, "请先停止采集设备", "无法删除", QMessageBox.Ok)
                         return False
         return True
 
@@ -3913,20 +3417,13 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         for rowi in range(self.deviceQGridLayout.rowCount()):
             for coli in range(self.deviceQGridLayout.columnCount()):
                 if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None:
-                    if (
-                        self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).wid.__class__.__name__
-                        == "AddDeviceFrame"
-                    ):
+                    if self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ == "AddDeviceFrame":
                         removes.append((rowi, coli))
                         continue
 
                     device = self.deviceQGridLayout.itemAtPosition(rowi, coli).widget()
                     if device.checkBox.checkState() == Qt.CheckState.Checked:
-                        device = self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).widget()
+                        device = self.deviceQGridLayout.itemAtPosition(rowi, coli).widget()
                         self.deviceQGridLayout.removeWidget(device)
                         if device.islive:
                             device.datasheet["task"] = False
@@ -3974,9 +3471,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 device = x.widget()
                 print(device)
                 if device.islive:
-                    QMessageBox.information(
-                        self, "请先停止采集设备", "采集任务已停止", QMessageBox.Ok
-                    )
+                    QMessageBox.information(self, "请先停止采集设备", "采集任务已停止", QMessageBox.Ok)
                     return False
         return True
 
@@ -4002,15 +3497,8 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         for rowi in range(self.deviceQGridLayout.rowCount()):
             for coli in range(self.deviceQGridLayout.columnCount()):
                 if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None:
-                    if (
-                        self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).wid.__class__.__name__
-                        == "DevicePannel_Form"
-                    ):
-                        wig_ = self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).widget()
+                    if self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ == "DevicePannel_Form":
+                        wig_ = self.deviceQGridLayout.itemAtPosition(rowi, coli).widget()
                         file_path = getattr(self.pageModel_1, "configfile")
                         if not wig_.islive:
                             wig_.file_path = file_path
@@ -4043,15 +3531,8 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         for rowi in range(self.deviceQGridLayout.rowCount()):
             for coli in range(self.deviceQGridLayout.columnCount()):
                 if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None:
-                    if (
-                        self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).wid.__class__.__name__
-                        == "DevicePannel_Form"
-                    ):
-                        device = self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).widget()
+                    if self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ == "DevicePannel_Form":
+                        device = self.deviceQGridLayout.itemAtPosition(rowi, coli).widget()
                         if device.islive:
                             has_running_task = True
                             break
@@ -4064,15 +3545,8 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         for rowi in range(self.deviceQGridLayout.rowCount()):
             for coli in range(self.deviceQGridLayout.columnCount()):
                 if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None:
-                    if (
-                        self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).wid.__class__.__name__
-                        == "DevicePannel_Form"
-                    ):
-                        device = self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).widget()
+                    if self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ == "DevicePannel_Form":
+                        device = self.deviceQGridLayout.itemAtPosition(rowi, coli).widget()
                         if device.islive:
                             device.modify_device()
 
@@ -4111,9 +3585,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         if not hasattr(self.pageModel_1, "configfile"):
             self.create_project()
             if not hasattr(self.pageModel_1, "configfile"):
-                QMessageBox.information(
-                    None, "项目", "请先选择一个项目或者创建一个项目"
-                )
+                QMessageBox.information(None, "项目", "请先选择一个项目或者创建一个项目")
                 return
         wind = DeviceConfigWidgets(self)
         wind.show()
@@ -4126,38 +3598,21 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         循环已添加涉笔并进行状态的更新
         :return:
         """
-        if (
-            hasattr(self.pageModel_1, "task_handle")
-            and self.pageModel_1.task_handle.is_alive()
-        ):
+        if hasattr(self.pageModel_1, "task_handle") and self.pageModel_1.task_handle.is_alive():
             if hasattr(self.pageModel_1, "task_reverse_queue"):
                 try:
                     for rowi in range(self.deviceQGridLayout.rowCount()):
                         for coli in range(self.deviceQGridLayout.columnCount()):
-                            if (
-                                self.deviceQGridLayout.itemAtPosition(rowi, coli)
-                                is not None
-                            ):
-                                if (
-                                    self.deviceQGridLayout.itemAtPosition(
-                                        rowi, coli
-                                    ).wid.__class__.__name__
-                                    == "AddDeviceFrame"
-                                ):
+                            if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None:
+                                if self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ == "AddDeviceFrame":
                                     continue
-                                device = self.deviceQGridLayout.itemAtPosition(
-                                    rowi, coli
-                                ).wid
+                                device = self.deviceQGridLayout.itemAtPosition(rowi, coli).wid
                                 if not device.islive:
                                     rd = device.setStates()
                                     if hasattr(self, "early_queue"):
                                         self.early_queue.put(rd)
                                     continue
-                                rd = device.setStates(
-                                    QColor(13, 248, 21)
-                                    if int(time.time()) % 2 == 0
-                                    else "green"
-                                )
+                                rd = device.setStates(QColor(13, 248, 21) if int(time.time()) % 2 == 0 else "green")
                                 # print(hasattr(self, 'early_queue'),rd)
                                 if hasattr(self, "early_queue"):
                                     self.early_queue.put(rd)
@@ -4168,12 +3623,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             for rowi in range(self.deviceQGridLayout.rowCount()):
                 for coli in range(self.deviceQGridLayout.columnCount()):
                     if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None:
-                        if (
-                            self.deviceQGridLayout.itemAtPosition(
-                                rowi, coli
-                            ).wid.__class__.__name__
-                            == "AddDeviceFrame"
-                        ):
+                        if self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ == "AddDeviceFrame":
                             continue
                         device = self.deviceQGridLayout.itemAtPosition(rowi, coli).wid
                         # print(rowi, coli, device)
@@ -4192,30 +3642,19 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         for rowi in range(self.deviceQGridLayout.rowCount()):
             for coli in range(self.deviceQGridLayout.columnCount()):
                 if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None:
-                    if (
-                        self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).wid.__class__.__name__
-                        == "DevicePannel_Form"
-                    ):
-                        wig_ = self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).widget()
+                    if self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ == "DevicePannel_Form":
+                        wig_ = self.deviceQGridLayout.itemAtPosition(rowi, coli).widget()
                         config.append(wig_.get_config())
 
         if not hasattr(self.pageModel_1, "configfile"):
             dialog = QFileDialog()
             dialog.setFileMode(QFileDialog.Directory)
             directory = dialog.getExistingDirectory(self.pageModel_1, "选择目录")
-            setattr(
-                self.pageModel_1, "configfile", os.path.join(directory, "config.yml")
-            )
+            setattr(self.pageModel_1, "configfile", os.path.join(directory, "config.yml"))
 
         try:
             # 使用UTF-8编码写入文件
-            with open(
-                getattr(self.pageModel_1, "configfile"), "w", encoding="utf-8"
-            ) as f:
+            with open(getattr(self.pageModel_1, "configfile"), "w", encoding="utf-8") as f:
                 yaml.dump(config, f, allow_unicode=True, encoding="utf-8")
             logging.debug("配置已保存")
 
@@ -4228,15 +3667,8 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         for rowi in range(self.deviceQGridLayout.rowCount()):
             for coli in range(self.deviceQGridLayout.columnCount()):
                 if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None:
-                    if (
-                        self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).wid.__class__.__name__
-                        == "DevicePannel_Form"
-                    ):
-                        wig_ = self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).widget()
+                    if self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ == "DevicePannel_Form":
+                        wig_ = self.deviceQGridLayout.itemAtPosition(rowi, coli).widget()
                         config.append(wig_.get_config())
 
         dialog = QFileDialog()
@@ -4256,10 +3688,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             QMessageBox.warning(self, "错误", f"保存配置文件失败: {str(e)}")
 
     def load_config(self):
-        if (
-            self.deviceQGridLayout.itemAtPosition(0, 0).wid.__class__.__name__
-            != "AddDeviceFrame"
-        ):
+        if self.deviceQGridLayout.itemAtPosition(0, 0).wid.__class__.__name__ != "AddDeviceFrame":
             warning_box = QMessageBox()
             warning_box.setIcon(QMessageBox.Warning)
             warning_box.setWindowTitle("警告")
@@ -4299,25 +3728,10 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 return []
 
             # 基础必需参数(两种模式都需要的)
-            base_required_fields = [
-                "connect_method",
-                "device_name",
-                "device_serial",
-                "baudrate",
-                "id",
-                "path",
-            ]
+            base_required_fields = ["connect_method", "device_name", "device_serial", "baudrate", "id", "path"]
 
             # 网络模式需要的额外参数
-            network_required_fields = [
-                "server_name",
-                "username",
-                "server",
-                "server_port",
-                "mountpoint",
-                "password",
-                "gga_source",
-            ]
+            network_required_fields = ["server_name", "username", "server", "server_port", "mountpoint", "password", "gga_source"]
 
             # 检查每个设备配置
             for index, config in enumerate(data):
@@ -4326,33 +3740,21 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                     raise ValueError(f"设备 {index + 1} 缺少连接方式参数")
 
                 # 检查基础参数
-                missing_base_fields = [
-                    field for field in base_required_fields if not config.get(field)
-                ]
+                missing_base_fields = [field for field in base_required_fields if not config.get(field)]
                 if missing_base_fields:
-                    raise ValueError(
-                        f"设备 {index + 1} 缺少基础参数: {', '.join(missing_base_fields)}"
-                    )
+                    raise ValueError(f"设备 {index + 1} 缺少基础参数: {', '.join(missing_base_fields)}")
 
                 # 根据连接方式检查额外参数
                 if config["connect_method"] == "网络":
-                    missing_network_fields = [
-                        field
-                        for field in network_required_fields
-                        if not config.get(field)
-                    ]
+                    missing_network_fields = [field for field in network_required_fields if not config.get(field)]
                     if missing_network_fields:
-                        raise ValueError(
-                            f"设备 {index + 1} 缺少网络模式所需参数: {', '.join(missing_network_fields)}"
-                        )
+                        raise ValueError(f"设备 {index + 1} 缺少网络模式所需参数: {', '.join(missing_network_fields)}")
 
                 elif config["connect_method"] == "串口":
                     # 串口模式可能需要的特定参数检查
                     pass  # 如果串口模式有特殊参数要求可以在这里添加
                 else:
-                    raise ValueError(
-                        f"设备 {index + 1} 的连接方式无效: {config['connect_method']}"
-                    )
+                    raise ValueError(f"设备 {index + 1} 的连接方式无效: {config['connect_method']}")
 
             return data
 
@@ -4369,28 +3771,15 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         for rowi in range(self.deviceQGridLayout.rowCount()):
             for coli in range(self.deviceQGridLayout.columnCount()):
                 if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None:
-                    if (
-                        self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).wid.__class__.__name__
-                        == "DevicePannel_Form"
-                    ):
-                        device = self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).widget()
+                    if self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ == "DevicePannel_Form":
+                        device = self.deviceQGridLayout.itemAtPosition(rowi, coli).widget()
                         if device.islive:
                             has_running_task = True
                             break
 
         if has_running_task:
             # 如果有运行中的任务,提示用户
-            reply = QMessageBox.question(
-                self,
-                "警告",
-                "当前有正在运行的采集任务,是否停止当前任务并打开新项目?",
-                QMessageBox.Yes | QMessageBox.No,
-                QMessageBox.No,
-            )
+            reply = QMessageBox.question(self, "警告", "当前有正在运行的采集任务,是否停止当前任务并打开新项目?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
 
             if reply == QMessageBox.Yes:
                 # 用户确认,停止当前任务
@@ -4462,12 +3851,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         for rowi in range(self.deviceQGridLayout.rowCount()):
             for coli in range(5):
                 if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None:
-                    if (
-                        self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).wid.__class__.__name__
-                        == "AddDeviceFrame"
-                    ):
+                    if self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ == "AddDeviceFrame":
                         # 当达到3个设备时换行
                         if coli == 3:
                             xcoli = 0  # 重置为第一列
@@ -4477,9 +3861,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                             xrowi = rowi
 
                         places = (rowi, coli, xrowi, xcoli)
-                        find_ok = self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).widget()
+                        find_ok = self.deviceQGridLayout.itemAtPosition(rowi, coli).widget()
                         break
             if find_ok:
                 break
@@ -4494,9 +3876,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         tname = f"设备{places[2] * 4 + places[3]}"
         devicepannel.checkBox.setText(tname)
         # 串口信息
-        devicepannel.label_6.setText(
-            config.get("device_serial", "error") + "/" + str(config.get("baudrate"))
-        )
+        devicepannel.label_6.setText(config.get("device_serial", "error") + "/" + str(config.get("baudrate")))
         # devicepannel.comboBox.setText()
         devicepannel.label_10.setText(config.get("username"))
         devicepannel.label_11.setText("挂载点:" + config.get("mountpoint"))
@@ -4538,15 +3918,8 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         for rowi in range(self.deviceQGridLayout.rowCount()):
             for coli in range(self.deviceQGridLayout.columnCount()):
                 if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None:
-                    if (
-                        self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).wid.__class__.__name__
-                        == "DevicePannel_Form"
-                    ):
-                        device = self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).widget()
+                    if self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ == "DevicePannel_Form":
+                        device = self.deviceQGridLayout.itemAtPosition(rowi, coli).widget()
                         if device.islive:
                             has_running_devices = True
                             device.modify_device()
@@ -4554,13 +3927,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
 
         # 2. 如果有运行中的设备,提示用户
         if has_running_devices:
-            reply = QMessageBox.question(
-                self,
-                "警告",
-                "有正在运行的设备,是否确认关闭?",
-                QMessageBox.Yes | QMessageBox.No,
-                QMessageBox.No,
-            )
+            reply = QMessageBox.question(self, "警告", "有正在运行的设备,是否确认关闭?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if reply == QMessageBox.No:
                 return
 
@@ -4568,16 +3935,9 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         for rowi in range(self.deviceQGridLayout.rowCount()):
             for coli in range(self.deviceQGridLayout.columnCount()):
                 if self.deviceQGridLayout.itemAtPosition(rowi, coli) is not None:
-                    if (
-                        self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).wid.__class__.__name__
-                        == "AddDeviceFrame"
-                    ):
+                    if self.deviceQGridLayout.itemAtPosition(rowi, coli).wid.__class__.__name__ == "AddDeviceFrame":
                         # 保留并移动添加设备按钮到初始位置
-                        find_ok = self.deviceQGridLayout.itemAtPosition(
-                            rowi, coli
-                        ).widget()
+                        find_ok = self.deviceQGridLayout.itemAtPosition(rowi, coli).widget()
                         self.deviceQGridLayout.removeWidget(find_ok)
                         self.deviceQGridLayout.addWidget(find_ok, 0, 0)
                     else:
@@ -4614,39 +3974,24 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                 messagebox.setLayout(messagebox.vlayout)
                 messagebox.edit = QTextEdit(messagebox)
                 button = QPushButton("清空")
-                button.clicked.connect(
-                    lambda: self.pageModel_1.msgboxs[msg.get("_id")][
-                        "widget"
-                    ].edit.clear()
-                )
+                button.clicked.connect(lambda: self.pageModel_1.msgboxs[msg.get("_id")]["widget"].edit.clear())
                 messagebox.vlayout.addWidget(messagebox.edit)
                 messagebox.vlayout.addWidget(button)
                 self.pageModel_1.msgboxs[msg.get("_id")][msg.get("msg")] = time.time()
-                messagebox.edit.append(
-                    f"<div>{datetime.datetime.now()}->{msg.get('msg')}</div>"
-                )
+                messagebox.edit.append(f"<div>{datetime.datetime.now()}->{msg.get('msg')}</div>")
                 messagebox.edit.document().setMaximumBlockCount(30)
                 # 点击×时显式销毁组件
-                messagebox.rejected.connect(
-                    lambda: self.release_message_widget(msg.get("_id"))
-                )
+                messagebox.rejected.connect(lambda: self.release_message_widget(msg.get("_id")))
                 # messagebox.vlayout.addWidget(QLabel(msg.get("msg")))
                 messagebox.show()
 
                 # QMessageBox.warning(None, "警告", msg.get("msg"), QMessageBox.Ok)
                 # QMessageBox.warning(None, "警告", msg.get("msg"), QMessageBox.Ok)
             else:
-                if (
-                    self.pageModel_1.msgboxs[msg.get("_id")].get(msg.get("msg"))
-                    and time.time()
-                    - self.pageModel_1.msgboxs[msg.get("_id")].get(msg.get("msg"))
-                    < 5
-                ):
+                if self.pageModel_1.msgboxs[msg.get("_id")].get(msg.get("msg")) and time.time() - self.pageModel_1.msgboxs[msg.get("_id")].get(msg.get("msg")) < 5:
                     return
                 self.pageModel_1.msgboxs[msg.get("_id")][msg.get("msg")] = time.time()
-                self.pageModel_1.msgboxs.get(msg.get("_id"))["widget"].edit.append(
-                    f"<div>{datetime.datetime.now()}->{msg.get('msg')}</div>"
-                )
+                self.pageModel_1.msgboxs.get(msg.get("_id"))["widget"].edit.append(f"<div>{datetime.datetime.now()}->{msg.get('msg')}</div>")
         except Exception as e:
             logging.error(e)
             # exit(0)
@@ -4773,6 +4118,24 @@ class SYncDevices(QThread):
                 logging.error(e)
                 return
 
+    def open_batch_report_page(self):
+        """
+        打开批量报告处理页面
+        """
+        page_id = uuid.uuid4().hex
+        wig_id = "batch_report_" + page_id
+        wig = self.create_ana_page("批量报告处理", wig_id)
+
+        # 创建批量报告处理界面
+        layout = QVBoxLayout(wig)
+
+        # 创建批量报告处理组件
+        batch_widget = BatchReportWidget(wig)
+        layout.addWidget(batch_widget)
+
+        # 设置布局
+        wig.setLayout(layout)
+
 
 class LoginWindow(QDialog):
     """
@@ -4802,9 +4165,7 @@ class LoginWindow(QDialog):
         # 创建图标标签
         icon_label = QLabel()
         icon_pixmap = QPixmap(":/icon/icon/sixents.ico")  # 使用你的图标路径
-        icon_pixmap = icon_pixmap.scaled(
-            32, 32, Qt.KeepAspectRatio, Qt.SmoothTransformation
-        )
+        icon_pixmap = icon_pixmap.scaled(32, 32, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         icon_label.setPixmap(icon_pixmap)
         icon_label.setFixedSize(32, 32)
 
@@ -4872,12 +4233,8 @@ class LoginWindow(QDialog):
         # 将所有组件添加到表单布局
         form_layout.addLayout(title_layout)  # 添加包含图标和文字的水平布局
         form_layout.addSpacing(30)
-        form_layout.addWidget(
-            self.username, alignment=Qt.AlignHCenter
-        )  # 水平居中输入框
-        form_layout.addWidget(
-            self.password, alignment=Qt.AlignHCenter
-        )  # 水平居中密码框
+        form_layout.addWidget(self.username, alignment=Qt.AlignHCenter)  # 水平居中输入框
+        form_layout.addWidget(self.password, alignment=Qt.AlignHCenter)  # 水平居中密码框
         form_layout.addSpacing(30)
         form_layout.addWidget(login_btn, alignment=Qt.AlignHCenter)  # 水平居中按钮
 

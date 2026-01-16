@@ -22,54 +22,20 @@ from PySide6.QtCore import QObject, Signal
 from core.current_background import FunctionGroup
 from openpyxl.styles import Border, Side, PatternFill, Alignment, Font
 
-data_type = {
-    0: "nmea",
-    1: "float",
-    2: "float",
-}
+data_type = {0: "nmea", 1: "float", 2: "float"}
 
 # 颜色
 colors = [
-    PatternFill(
-        start_color=Color(rgb="E9FAD9"),
-        end_color=Color(rgb="E9FAD9"),
-        fill_type="solid",
-    ),  # 浅绿松石
-    PatternFill(
-        start_color=Color(rgb="FFFACD"),
-        end_color=Color(rgb="FFFACD"),
-        fill_type="solid",
-    ),  # 柠檬 chiffon
-    PatternFill(
-        start_color=Color(rgb="BDD7EE"),
-        end_color=Color(rgb="BDD7EE"),
-        fill_type="solid",
-    ),  # 淡蓝
-    PatternFill(
-        start_color=Color(rgb="D3D3D3"),
-        end_color=Color(rgb="D3D3D3"),
-        fill_type="solid",
-    ),  # 浅灰色
-    PatternFill(
-        start_color=Color(rgb="FFFFFF"),
-        end_color=Color(rgb="FFFFFF"),
-        fill_type="solid",
-    ),  # 白色
-    PatternFill(
-        start_color=Color(rgb="E6E6FA"),
-        end_color=Color(rgb="E6E6FA"),
-        fill_type="solid",
-    ),  # 淡紫色
+    PatternFill(start_color=Color(rgb="E9FAD9"), end_color=Color(rgb="E9FAD9"), fill_type="solid"),  # 浅绿松石
+    PatternFill(start_color=Color(rgb="FFFACD"), end_color=Color(rgb="FFFACD"), fill_type="solid"),  # 柠檬 chiffon
+    PatternFill(start_color=Color(rgb="BDD7EE"), end_color=Color(rgb="BDD7EE"), fill_type="solid"),  # 淡蓝
+    PatternFill(start_color=Color(rgb="D3D3D3"), end_color=Color(rgb="D3D3D3"), fill_type="solid"),  # 浅灰色
+    PatternFill(start_color=Color(rgb="FFFFFF"), end_color=Color(rgb="FFFFFF"), fill_type="solid"),  # 白色
+    PatternFill(start_color=Color(rgb="E6E6FA"), end_color=Color(rgb="E6E6FA"), fill_type="solid"),  # 淡紫色
 ]
 
 # 颜色字典
-color_mapping = {
-    "生产": colors[2],
-    "千寻": colors[0],
-    "中移": colors[1],
-    "腾讯": colors[3],
-    "UAT": colors[5],
-}
+color_mapping = {"生产": colors[2], "千寻": colors[0], "中移": colors[1], "腾讯": colors[3], "UAT": colors[5]}
 
 # 标题字体
 equal_spacing_font = Font(name="等线", bold=True)
@@ -79,13 +45,9 @@ spacing_font = Font(name="等线")
 red_spacing_font = Font(name="等线", color="FF0000")
 
 # 正则匹配
-spl1 = re.compile(
-    r"(?P<date>\d{8})_(?P<number>\d+)-(?P<device>[A-Za-z0-9]+)-(?P<enri>[\u4e00-\u9fa5A-Za-z0-9]+)-(?P<mountp>[A-Za-z0-9]+)(?:[-_](?P<part5>[\w-]+))?\.(?P<extension>txt|NMEA|nmea)"
-)
+spl1 = re.compile(r"(?P<date>\d{8})_(?P<number>\d+)-(?P<device>[A-Za-z0-9]+)-(?P<enri>[\u4e00-\u9fa5A-Za-z0-9]+)-(?P<mountp>[A-Za-z0-9]+)(?:[-_](?P<part5>[\w-]+))?\.(?P<extension>txt|NMEA|nmea)")
 enri_pattern = r"-(?=[^-]*?(六分|千寻|中移|腾讯|真点|迅腾|华测))([^-\n]*?)-"
-device_pattern = (
-    r"-(?=.*?(F9|982|385|69|pbox|A9P|1010))([a-zA-Z0-9\u4e00-\u9fa5]+?)([^-\n]*?)-"
-)
+device_pattern = r"-(?=.*?(F9|98|385|69|pbox|A9P|1010|1121|raw))([a-zA-Z0-9\u4e00-\u9fa5+]+?)([^-\n]*?)-"
 mountp_pattern = r"-(GREC|AUTO|GNSS|BDS|GR|ORION)([a-zA-Z0-9_]*)-?"
 
 
@@ -116,6 +78,7 @@ class AnalysisReport(QObject):
         self.dests = None
         self.cancel_message_sent = False
         self.is_canceled = False  # 初始化取消标志
+        self.all_convergence_data = []  # 收集所有文件的收敛时间数据
         if parentid:
             self.parentid = psutil.Process(parentid)
         else:
@@ -148,56 +111,57 @@ class AnalysisReport(QObject):
         a = time.time()
         # 检查是否取消操作
         self.check_cancel()
-        truth_args = (
-            self.config.get("realfile"),
-            datetime.datetime.strptime(
-                self.config.get("start_time"), "%Y-%m-%d %H:%M:%S"
-            ),
-        )
+
+        # 验证并解析开始时间
+        try:
+            start_time_str = str(self.config.get("start_time", "")).strip()
+            if not start_time_str:
+                raise ValueError("开始时间不能为空")
+            start_time = datetime.datetime.strptime(start_time_str, "%Y-%m-%d %H:%M:%S")
+        except ValueError as e:
+            raise Exception(f"开始时间格式不正确！应为 'YYYY-MM-DD HH:MM:SS'，当前值: '{start_time_str}'")
+        except Exception as e:
+            raise Exception(f"开始时间解析失败: {e}")
+
+        # 验证并解析结束时间
+        try:
+            end_time_str = str(self.config.get("end_time", "")).strip()
+            if not end_time_str:
+                raise ValueError("结束时间不能为空")
+            end_time = datetime.datetime.strptime(end_time_str, "%Y-%m-%d %H:%M:%S")
+        except ValueError as e:
+            raise Exception(f"结束时间格式不正确！应为 'YYYY-MM-DD HH:MM:SS'，当前值: '{end_time_str}'")
+        except Exception as e:
+            raise Exception(f"结束时间解析失败: {e}")
+
+        truth_args = (self.config.get("realfile"), start_time)
         if self.config.get("truth_data_type") == 0:
             self.truth_df = AnalysisReport.analyze_nmea_file(truth_args)
-        elif (
-            self.config.get("truth_data_type") == 1
-            or self.config.get("truth_data_type") == 2
-        ):
-            self.truth_df = AnalysisReport.analyze_float_file(
-                self.config.get("realfile"),
-                datetime.datetime.strptime(
-                    self.config.get("start_time"), "%Y-%m-%d %H:%M:%S"
-                ).date(),
-            )
+        elif self.config.get("truth_data_type") == 1 or self.config.get("truth_data_type") == 2:
+            self.truth_df = AnalysisReport.analyze_float_file(self.config.get("realfile"), start_time.date())
         else:
             raise Exception("真值数据类型选择错误,请选择nmea类型或者float类型测试数据")
+
         b = time.time()
         print(f"处理真值文件完成：{truth_args[0]},用时：{(b - a):.2f}秒")
         # 删除不再需要的变量
         del truth_args
         # 检查是否取消操作
         self.check_cancel()
+
         print(f"开始处理测试文件......")
         for file in self.config["files"]:
-            testargs = (
-                file,
-                datetime.datetime.strptime(
-                    self.config.get("start_time"), "%Y-%m-%d %H:%M:%S"
-                ),
-            )
+            testargs = (file, start_time)
             if self.config.get("data_type") == 0:
                 self.test_df = AnalysisReport.analyze_nmea_file(testargs)
             elif self.config.get("data_type") == 1 or self.config.get("data_type") == 2:
-                self.test_df = AnalysisReport.analyze_float_file(
-                    file,
-                    datetime.datetime.strptime(
-                        self.config.get("start_time"), "%Y-%m-%d %H:%M:%S"
-                    ).date(),
-                )
+                self.test_df = AnalysisReport.analyze_float_file(file, start_time.date())
             else:
-                raise Exception(
-                    "测试数据类型选择错误,请选择nmea类型或者float类型测试数据"
-                )
+                raise Exception("测试数据类型选择错误,请选择nmea类型或者float类型测试数据")
             args.append((os.getpid(), file, self.config, self.truth_df, self.test_df))
             # 清除内存
             del testargs  # 删除不再需要的变量
+
         # 检查是否取消操作
         self.check_cancel()
         # 释放内存
@@ -219,9 +183,7 @@ class AnalysisReport(QObject):
         if same_time_points is not None or float_time_points is not None:
             if same_time_points is not None and float_time_points is not None:
                 # 两个都有
-                self.dests = [
-                    dest + (same_time_points, float_time_points) for dest in self.dests
-                ]
+                self.dests = [dest + (same_time_points, float_time_points) for dest in self.dests]
             elif same_time_points is not None:
                 # 只有固定解时间点
                 self.dests = [dest + (same_time_points,) for dest in self.dests]
@@ -294,13 +256,8 @@ class AnalysisReport(QObject):
         if not self.dests:
             raise ValueError("没有测试数据，无法提取共同的时间历元！")
         # 提取每个 DataFrame 的 dt 列，并过滤 quality 为 4 的行，转换为 LazyFrame
-        filtered_dfs = [
-            data_truple[4]
-            .lazy()
-            .filter(pl.col("quality").cast(float) == 4)
-            .select(pl.col("dt"))
-            for data_truple in self.dests
-        ]
+        # filtered_dfs = [data_truple[4].lazy().filter(pl.col("quality").cast(float) == 4).select(pl.col("dt")) for data_truple in self.dests]
+        filtered_dfs = [data_truple[4].lazy().select(pl.col("dt")) for data_truple in self.dests]
         # 只有一个 DataFrame 时直接返回
         if len(filtered_dfs) == 1:
             return filtered_dfs[0].collect()
@@ -322,6 +279,7 @@ class AnalysisReport(QObject):
         # 检查是否取消操作
         self.check_cancel()
         # collect() 执行计算并返回共同时间点的 DataFrame
+
         return join_dt_test_df.collect()
 
     def join_df_dt_float(self):
@@ -332,13 +290,7 @@ class AnalysisReport(QObject):
         if not self.dests:
             raise ValueError("没有测试数据，无法提取共同的时间历元！")
         # 提取每个 DataFrame 的 dt 列，并过滤 quality 为 5 的行，转换为 LazyFrame
-        filtered_dfs = [
-            data_truple[4]
-            .lazy()
-            .filter(pl.col("quality").cast(float) == 5)
-            .select(pl.col("dt"))
-            for data_truple in self.dests
-        ]
+        filtered_dfs = [data_truple[4].lazy().filter(pl.col("quality").cast(float) == 5).select(pl.col("dt")) for data_truple in self.dests]
         # 只有一个 DataFrame 时直接返回
         if len(filtered_dfs) == 1:
             return filtered_dfs[0].collect()
@@ -372,11 +324,9 @@ class AnalysisReport(QObject):
         result = {}
         df_list = []
         parentid, source, config, truth_df, test_df, *optional = args
-        test_df = test_df.unique(subset=["dt", "lat", "lon"], keep="first")
-        # truth_df.write_csv(r"C:\Users\15878\Desktop\truth_df.csv")
-        # test_df.write_csv(r"C:\Users\15878\Desktop\test_df.csv")
         same_time_df = optional[0] if optional else None
-        float_time_df = optional[1] if len(optional) > 1 else None  # 浮点解时间点
+
+        float_time_df = optional[1] if len(optional) > 1 else None
         speed = float(config.get("speed") or 0.0)
         distance = float(config.get("distance") or 0.0) / 100
         height = float(config.get("height") or 0.0) / 100
@@ -430,90 +380,63 @@ class AnalysisReport(QObject):
             dtype = sort_rd[col_name].dtype
             if dtype == pl.Binary:
                 # 将二进制转换为字符串
-                sort_rd = sort_rd.with_columns(
-                    pl.col(col_name).cast(str).alias(col_name)
-                )
+                sort_rd = sort_rd.with_columns(pl.col(col_name).cast(str).alias(col_name))
 
         # 在时间区间内的数据
         try:
-            start_time = datetime.datetime.strptime(
-                config["start_time"], "%Y-%m-%d %H:%M:%S"
-            )
-            end_time = datetime.datetime.strptime(
-                config["end_time"], "%Y-%m-%d %H:%M:%S"
-            )
-            end_time = end_time + datetime.timedelta(seconds=1)
+            start_time_str = str(config.get("start_time", "")).strip()
+            if not start_time_str:
+                raise ValueError("开始时间不能为空")
+            start_time = datetime.datetime.strptime(start_time_str, "%Y-%m-%d %H:%M:%S")
+        except ValueError as e:
+            raise Exception(f"开始时间格式不正确！应为 'YYYY-MM-DD HH:MM:SS'，当前值: '{start_time_str}'")
         except Exception as e:
-            raise Exception("你填写的起始时间是错误的，请检查后重新填写！")
+            raise Exception(f"开始时间解析失败: {e}")
 
         try:
-            select_dt = test_df.filter(
-                (test_df["dt"] >= start_time) & (test_df["dt"] < end_time)
-            )
+            end_time_str = str(config.get("end_time", "")).strip()
+            if not end_time_str:
+                raise ValueError("结束时间不能为空")
+            end_time = datetime.datetime.strptime(end_time_str, "%Y-%m-%d %H:%M:%S")
+            end_time = end_time + datetime.timedelta(seconds=1)
+        except ValueError as e:
+            raise Exception(f"结束时间格式不正确！应为 'YYYY-MM-DD HH:MM:SS'，当前值: '{end_time_str}'")
+        except Exception as e:
+            raise Exception(f"结束时间解析失败: {e}")
+
+        try:
+            select_dt = test_df.filter((test_df["dt"] >= start_time) & (test_df["dt"] < end_time))
         except Exception as e:
             raise Exception(f"你填写的起始时间区域内,数据筛选出现问题：{e}")
 
         if select_dt.is_empty():
-            raise ValueError(
-                f"在起始时间 {start_time} 到 {end_time} 时间段内没有找到数据，请检查您的起始时间是否正确！"
-            )
+            raise ValueError(f"在起始时间 {start_time} 到 {end_time} 时间段内没有找到数据，请检查您的起始时间是否正确！")
 
         result["config"] = config
         result["source"] = source  # 添加source字段
         result["date"] = date
         result["name"] = config["name"]
         result["route"] = config["route"]
-        result["start_time"] = datetime.datetime.strptime(
-            config.get("start_time"), "%Y-%m-%d %H:%M:%S"
-        ).strftime("%Y-%m-%d %H:%M:%S.%f")
-        result["end_time"] = datetime.datetime.strptime(
-            config.get("end_time"), "%Y-%m-%d %H:%M:%S"
-        ).strftime("%Y-%m-%d %H:%M:%S.%f")
+        result["start_time"] = start_time.strftime("%Y-%m-%d %H:%M:%S.%f")
+        result["end_time"] = (end_time - datetime.timedelta(seconds=1)).strftime("%Y-%m-%d %H:%M:%S.%f")
 
         if data_type == 0:
             # 过滤quality
             print("开始计算定位状态百分比！")
-            quality_data = select_dt.filter(
-                (pl.col("quality").is_not_null()) & (pl.col("quality").cast(str) != "")
-            )
+            quality_data = select_dt.filter((pl.col("quality").is_not_null()) & (pl.col("quality").cast(str) != ""))
             if not quality_data.is_empty():
                 # df_list = quality_data.select(pl.col('dt').alias('时间'), pl.col('quality').cast(int).alias(f'{file_name}-定位状态'))
                 # df_list.append(df_list)
                 # 固定率
-                result["fix_rate"] = round(
-                    quality_data.filter(pl.col("quality") == "4").shape[0]
-                    / quality_data.shape[0]
-                    * 100,
-                    2,
-                )
+                result["fix_rate"] = round(quality_data.filter(pl.col("quality") == "4").shape[0] / quality_data.shape[0] * 100, 2)
                 # 伪距
-                result["pseudodistance_rate"] = round(
-                    quality_data.filter(pl.col("quality") == "2").shape[0]
-                    / quality_data.shape[0]
-                    * 100,
-                    2,
-                )
+                result["pseudodistance_rate"] = round(quality_data.filter(pl.col("quality") == "2").shape[0] / quality_data.shape[0] * 100, 2)
                 # 浮点
-                result["float_rate"] = round(
-                    quality_data.filter(pl.col("quality") == "5").shape[0]
-                    / quality_data.shape[0]
-                    * 100,
-                    2,
-                )
+                result["float_rate"] = round(quality_data.filter(pl.col("quality") == "5").shape[0] / quality_data.shape[0] * 100, 2)
                 # 单点
-                result["single_rate"] = round(
-                    quality_data.filter(pl.col("quality") == "1").shape[0]
-                    / quality_data.shape[0]
-                    * 100,
-                    2,
-                )
+                result["single_rate"] = round(quality_data.filter(pl.col("quality") == "1").shape[0] / quality_data.shape[0] * 100, 2)
                 # 组合导航
-                result["ntegrated_rate"] = round(
-                    quality_data.filter(pl.col("quality") == "3").shape[0]
-                    / quality_data.shape[0]
-                    * 100,
-                    2,
-                )
+                result["ntegrated_rate"] = round(quality_data.filter(pl.col("quality") == "3").shape[0] / quality_data.shape[0] * 100, 2)
             else:
                 result["fix_rate"] = "-"
                 result["pseudodistance_rate"] = "-"
@@ -523,29 +446,12 @@ class AnalysisReport(QObject):
 
             print("开始计算差分龄期！")
             # 差分龄期计算
-            dfagg = select_dt.filter(
-                (pl.col("diffage").is_not_null()) & (pl.col("diffage").cast(str) != "")
-            )
+            dfagg = select_dt.filter((pl.col("diffage").is_not_null()) & (pl.col("diffage").cast(str) != ""))
             if not dfagg.is_empty():
                 try:
-                    result["diffage=1"] = round(
-                        dfagg.filter((pl.col("diffage").cast(float) == 1)).shape[0]
-                        / (dfagg.shape[0] or 1)
-                        * 100,
-                        2,
-                    )
-                    result["diffage<=2"] = round(
-                        dfagg.filter((pl.col("diffage").cast(float) <= 2)).shape[0]
-                        / (dfagg.shape[0] or 1)
-                        * 100,
-                        2,
-                    )
-                    result["diffage>10"] = round(
-                        dfagg.filter(pl.col("diffage").cast(float) > 10).shape[0]
-                        / (dfagg.shape[0] or 1)
-                        * 100,
-                        2,
-                    )
+                    result["diffage=1"] = round(dfagg.filter((pl.col("diffage").cast(float) == 1)).shape[0] / (dfagg.shape[0] or 1) * 100, 2)
+                    result["diffage<=2"] = round(dfagg.filter((pl.col("diffage").cast(float) <= 2)).shape[0] / (dfagg.shape[0] or 1) * 100, 2)
+                    result["diffage>10"] = round(dfagg.filter(pl.col("diffage").cast(float) > 10).shape[0] / (dfagg.shape[0] or 1) * 100, 2)
                     result["max"] = round(dfagg["diffage"].cast(float).max(), 2)
                 except Exception as e:
                     raise Exception(f"差分龄期计算时出现错误：{e}")
@@ -571,57 +477,67 @@ class AnalysisReport(QObject):
         # join_data.write_csv(r"C:\Users\15878\Desktop\join_data.csv")
         # 判断连表的数据是否为空
         if join_data.is_empty():
-            raise ValueError(
-                f"当前文件:{file_name}与真值文件合并数据失败，请检查时间点是否相同，或者查看数据格式是否符合要求！"
-            )
+            raise ValueError(f"当前文件:{file_name}与真值文件合并数据失败，请检查时间点是否相同，或者查看数据格式是否符合要求！")
         # 计算高程误差
-        join_data = join_data.with_columns(
-            (
-                pl.col("alt").cast(float)
-                - pl.col("alt_right").cast(float)
-                - vertical_dist
-            ).alias(f"{file_name}-高程误差")
-        )
+        join_data = join_data.with_columns((pl.col("alt").cast(float) - pl.col("alt_right").cast(float) - vertical_dist).alias(f"{file_name}-高程误差"))
 
         print("开始计算所有解数据！")
-        # 所有解数据
-        jd = join_data.with_columns(
-            pl.col("lat").cast(float),
-            pl.col("lon").cast(float),
-            pl.col("alt").cast(float),
-            pl.col("lat_right").cast(float),
-            pl.col("lon_right").cast(float),
-            pl.col("alt_right").cast(float),
-        )[
-            [
-                "lat",
-                "lon",
-                "alt",
-                "lat_right",
-                "lon_right",
-                "alt_right",
-                "yaw_right",
-                "dt",
-            ]
-        ].map_rows(
-            calculate_enu_error
-        )
+        # 所有解数据 - 添加速度过滤
+        speed_filtered_data = join_data
+        if speed > 0:
+            speed_filtered_data = join_data.filter((pl.col("spd_right").is_not_null()) & (pl.col("spd_right").cast(float) > speed))
 
-        # 水平所有解
-        jda = (jd["column_3"] - horizontal_dist).abs().sort()
-        result["hall_precision0"] = round(jda[int(jda.shape[0] * 0.50)], 3)
-        result["hall_precision1"] = round(jda[int(jda.shape[0] * 0.68)], 3)
-        result["hall_precision2"] = round(jda[int(jda.shape[0] * 0.95)], 3)
-        result["hall_precision3"] = round(jda[int(jda.shape[0] * 0.99)], 3)
-        result["hall_precision_rms"] = str(round(math.sqrt(jda.pow(2).mean()), 3))
+        # 检查速度过滤后的数据是否为空
+        if speed_filtered_data.is_empty():
+            print(f"警告：速度筛选(>{speed})后数据为空，所有精度结果设置为'-'")
+            # 设置所有精度结果为"-"
+            result["hall_precision0"] = "-"
+            result["hall_precision1"] = "-"
+            result["hall_precision2"] = "-"
+            result["hall_precision3"] = "-"
+            result["hall_precision_rms"] = "-"
+            result["vall_precision0"] = "-"
+            result["vall_precision1"] = "-"
+            result["vall_precision2"] = "-"
+            result["vall_precision3"] = "-"
+            result["vall_precision_rms"] = "-"
+        else:
+            jd = speed_filtered_data.with_columns(
+                pl.col("lat").fill_null(0).cast(float), pl.col("lon").fill_null(0).cast(float), pl.col("alt").fill_null(0).cast(float), pl.col("lat_right").fill_null(0).cast(float), pl.col("lon_right").fill_null(0).cast(float), pl.col("alt_right").fill_null(0).cast(float)
+            )[["lat", "lon", "alt", "lat_right", "lon_right", "alt_right", "yaw_right", "dt"]].map_rows(
+                calculate_enu_error, return_dtype=pl.Struct([pl.Field("east_error", pl.Float64), pl.Field("north_error", pl.Float64), pl.Field("up_error", pl.Float64), pl.Field("dis_error", pl.Float64), pl.Field("x_err", pl.Float64), pl.Field("y_err", pl.Float64), pl.Field("dt", pl.Datetime)])
+            )
 
-        # 高程所有解
-        hs = join_data[f"{file_name}-高程误差"].abs().sort()
-        result["vall_precision0"] = round(hs[int(join_data.shape[0] * 0.50)], 3)
-        result["vall_precision1"] = round(hs[int(join_data.shape[0] * 0.68)], 3)
-        result["vall_precision2"] = round(hs[int(join_data.shape[0] * 0.95)], 3)
-        result["vall_precision3"] = round(hs[int(join_data.shape[0] * 0.99)], 3)
-        result["vall_precision_rms"] = round(math.sqrt(hs.pow(2).mean()), 3)
+            # 水平所有解
+            jda = (jd["column_3"] - horizontal_dist).abs().sort()
+            if not jda.is_empty():
+                result["hall_precision0"] = round(jda[int(jda.shape[0] * 0.50)], 3)
+                result["hall_precision1"] = round(jda[int(jda.shape[0] * 0.68)], 3)
+                result["hall_precision2"] = round(jda[int(jda.shape[0] * 0.95)], 3)
+                result["hall_precision3"] = round(jda[int(jda.shape[0] * 0.99)], 3)
+                result["hall_precision_rms"] = str(round(math.sqrt(jda.pow(2).mean()), 3))
+            else:
+                result["hall_precision0"] = "-"
+                result["hall_precision1"] = "-"
+                result["hall_precision2"] = "-"
+                result["hall_precision3"] = "-"
+                result["hall_precision_rms"] = "-"
+
+        # 高程所有解 - 使用速度过滤后的数据
+        if not speed_filtered_data.is_empty():
+            hs = speed_filtered_data[f"{file_name}-高程误差"].abs().sort()
+            if not hs.is_empty():
+                result["vall_precision0"] = round(hs[int(hs.shape[0] * 0.50)], 3)
+                result["vall_precision1"] = round(hs[int(hs.shape[0] * 0.68)], 3)
+                result["vall_precision2"] = round(hs[int(hs.shape[0] * 0.95)], 3)
+                result["vall_precision3"] = round(hs[int(hs.shape[0] * 0.99)], 3)
+                result["vall_precision_rms"] = round(math.sqrt(hs.pow(2).mean()), 3)
+            else:
+                result["vall_precision0"] = "-"
+                result["vall_precision1"] = "-"
+                result["vall_precision2"] = "-"
+                result["vall_precision3"] = "-"
+                result["vall_precision_rms"] = "-"
 
         if 5 in report_mode:
             # 高程误差图数据
@@ -629,55 +545,63 @@ class AnalysisReport(QObject):
             df_list.append(hei_err_df)
 
             # 计算水平、东、北、天和水平误差,并添加到列表
-            mix_err_df = jd.select(
-                pl.col("column_6").alias("dt"),
-                pl.col("column_0").alias("Error_East"),
-                pl.col("column_1").alias("Error_North"),
-                pl.col("column_2").alias("Error_Up"),
-                pl.col("column_4").alias("Error_X"),
-                pl.col("column_5").alias("Error_Y"),
-                ((pl.col("column_3") - horizontal_dist).abs()).alias(
-                    f"{file_name}-水平误差"
-                ),
-            )
+            if not speed_filtered_data.is_empty():
+                mix_err_df = jd.select(
+                    pl.col("column_6").alias("dt"),
+                    pl.col("column_0").alias("Error_East"),
+                    pl.col("column_1").alias("Error_North"),
+                    pl.col("column_2").alias("Error_Up"),
+                    pl.col("column_4").alias("Error_X"),
+                    pl.col("column_5").alias("Error_Y"),
+                    ((pl.col("column_3") - horizontal_dist).abs()).alias(f"{file_name}-水平误差"),
+                )
 
-            # 添加水平误差数据到列表
-            df_list.append(mix_err_df.select(["dt", f"{file_name}-水平误差"]))
+                # 添加水平误差数据到列表
+                df_list.append(mix_err_df.select(["dt", f"{file_name}-水平误差"]))
 
         # 模式3和模式4
         if 3 in report_mode or 4 in report_mode or 5 in report_mode:
-            # 过滤横向误差为空的
-            x_jd = jd.filter(pl.col("column_4").is_not_null())
-            if not x_jd.is_empty():
-                # 横向所有解
-                lon = jd["column_4"].abs().sort()
-                result["nshall_precision0"] = round(lon[int(lon.shape[0] * 0.50)], 3)
-                result["nshall_precision1"] = round(lon[int(lon.shape[0] * 0.68)], 3)
-                result["nshall_precision2"] = round(lon[int(lon.shape[0] * 0.95)], 3)
-                result["nshall_precision3"] = round(lon[int(lon.shape[0] * 0.99)], 3)
-                result["nshall_precision_rms"] = str(
-                    round(math.sqrt(lon.pow(2).mean()), 3)
-                )
+            if not speed_filtered_data.is_empty():
+                # 过滤横向误差为空的
+                x_jd = jd.filter(pl.col("column_4").is_not_null())
+                if not x_jd.is_empty():
+                    # 横向所有解
+                    lon = jd["column_4"].abs().sort()
+                    result["nshall_precision0"] = round(lon[int(lon.shape[0] * 0.50)], 3)
+                    result["nshall_precision1"] = round(lon[int(lon.shape[0] * 0.68)], 3)
+                    result["nshall_precision2"] = round(lon[int(lon.shape[0] * 0.95)], 3)
+                    result["nshall_precision3"] = round(lon[int(lon.shape[0] * 0.99)], 3)
+                    result["nshall_precision_rms"] = str(round(math.sqrt(lon.pow(2).mean()), 3))
+                else:
+                    result["nshall_precision0"] = "-"
+                    result["nshall_precision1"] = "-"
+                    result["nshall_precision2"] = "-"
+                    result["nshall_precision3"] = "-"
+                    result["nshall_precision_rms"] = "-"
+
+                # 过滤纵向误差为空的
+                y_jd = jd.filter(pl.col("column_5").is_not_null())
+                if not y_jd.is_empty():
+                    # 纵向所有解
+                    lat = jd["column_5"].abs().sort()
+                    result["wehall_precision0"] = round(lat[int(lat.shape[0] * 0.50)], 3)
+                    result["wehall_precision1"] = round(lat[int(lat.shape[0] * 0.68)], 3)
+                    result["wehall_precision2"] = round(lat[int(lat.shape[0] * 0.95)], 3)
+                    result["wehall_precision3"] = round(lat[int(lat.shape[0] * 0.99)], 3)
+                    result["wehall_precision_rms"] = str(round(math.sqrt(lat.pow(2).mean()), 3))
+                else:
+                    result["wehall_precision0"] = "-"
+                    result["wehall_precision1"] = "-"
+                    result["wehall_precision2"] = "-"
+                    result["wehall_precision3"] = "-"
+                    result["wehall_precision_rms"] = "-"
             else:
+                # 当速度过滤后数据为空时，设置横向和纵向精度为"-"
                 result["nshall_precision0"] = "-"
                 result["nshall_precision1"] = "-"
                 result["nshall_precision2"] = "-"
                 result["nshall_precision3"] = "-"
                 result["nshall_precision_rms"] = "-"
-
-            # 过滤纵向误差为空的
-            y_jd = jd.filter(pl.col("column_5").is_not_null())
-            if not y_jd.is_empty():
-                # 纵向所有解
-                lat = jd["column_5"].abs().sort()
-                result["wehall_precision0"] = round(lat[int(lat.shape[0] * 0.50)], 3)
-                result["wehall_precision1"] = round(lat[int(lat.shape[0] * 0.68)], 3)
-                result["wehall_precision2"] = round(lat[int(lat.shape[0] * 0.95)], 3)
-                result["wehall_precision3"] = round(lat[int(lat.shape[0] * 0.99)], 3)
-                result["wehall_precision_rms"] = str(
-                    round(math.sqrt(lat.pow(2).mean()), 3)
-                )
-            else:
                 result["wehall_precision0"] = "-"
                 result["wehall_precision1"] = "-"
                 result["wehall_precision2"] = "-"
@@ -690,128 +614,67 @@ class AnalysisReport(QObject):
             if 1 in report_mode:
                 # 判断相同历元的时间表是否为空
                 if same_time_df is not None and not same_time_df.is_empty():
-                    same_time_df = same_time_df.filter(
-                        (same_time_df["dt"] >= start_time)
-                        & (same_time_df["dt"] < end_time)
-                    )
+                    # same_time_df = same_time_df.filter((same_time_df["dt"] >= start_time) & (same_time_df["dt"] < end_time))
+                    # same_time_df.write_csv(r"C:\Users\15878\Desktop\same_time_df.csv")
                     # 判断填写的时间段内相同历元的时间表是否为空
-                    if not same_time_df.is_empty():
-                        # 组合表
-                        same_join_df = join_data.join(
-                            same_time_df, on="dt", how="inner"
+                    # if not same_time_df.is_empty():
+                    # 组合表
+                    same_join_df = join_data.join(same_time_df, on="dt", how="inner").filter(pl.col("quality").cast(float) == 4)
+                    # 判断组合表是否为空
+                    if not same_join_df.is_empty():
+                        same_join_df = same_join_df.with_columns((pl.col("alt").cast(float) - pl.col("alt_right").cast(float) - vertical_dist).alias("hei_err"))
+                        # 相同固定-相同的固定历元数量
+                        result["same_time_col_numbers"] = same_join_df.shape[0]
+
+                        # 相同固定-过滤大于高程固定错误阈值数据
+                        filter_hei_same_join_df = same_join_df.filter(pl.col("hei_err").cast(float).abs() > height)
+
+                        # 相同固定-高程固定错误率计算
+                        result["height_same_fix_percent"] = round((filter_hei_same_join_df.shape[0] / result["same_time_col_numbers"]) * 100, 3)
+
+                        # 相同固定-相同历元高程固定解
+                        shs = same_join_df["hei_err"].abs().sort()
+                        result["same_vfix_precision0"] = round(shs[int(shs.shape[0] * 0.50)], 3)
+                        result["same_vfix_precision1"] = round(shs[int(shs.shape[0] * 0.68)], 3)
+                        result["same_vfix_precision2"] = round(shs[int(shs.shape[0] * 0.95)], 3)
+                        result["same_vfix_precision3"] = round(shs[int(shs.shape[0] * 0.99)], 3)
+                        result["same_vfix_precision_rms"] = str(round(math.sqrt(shs.pow(2).mean()), 3))
+
+                        # 相同固定-相同历元水平固定解
+                        sjd = same_join_df.with_columns(
+                            pl.col("lat").fill_null(0).cast(float), pl.col("lon").fill_null(0).cast(float), pl.col("alt").fill_null(0).cast(float), pl.col("lat_right").fill_null(0).cast(float), pl.col("lon_right").fill_null(0).cast(float), pl.col("alt_right").fill_null(0).cast(float)
+                        )[["lat", "lon", "alt", "lat_right", "lon_right", "alt_right", "yaw_right", "dt"]].map_rows(
+                            calculate_enu_error,
+                            return_dtype=pl.Struct([pl.Field("east_error", pl.Float64), pl.Field("north_error", pl.Float64), pl.Field("up_error", pl.Float64), pl.Field("dis_error", pl.Float64), pl.Field("x_err", pl.Float64), pl.Field("y_err", pl.Float64), pl.Field("dt", pl.Datetime)]),
                         )
-                        # 判断组合表是否为空
-                        if not same_join_df.is_empty():
-                            same_join_df = same_join_df.with_columns(
-                                (
-                                    pl.col("alt").cast(float)
-                                    - pl.col("alt_right").cast(float)
-                                    - vertical_dist
-                                ).alias("hei_err")
-                            )
-                            # 相同固定-相同的固定历元数量
-                            result["same_time_col_numbers"] = same_join_df.shape[0]
 
-                            # 相同固定-过滤大于高程固定错误阈值数据
-                            filter_hei_same_join_df = same_join_df.filter(
-                                pl.col("hei_err").cast(float).abs() > height
-                            )
+                        # 相同固定-过滤水平固定解大于水平阈值的数据
+                        filter_sjd = sjd.filter((pl.col("column_3").cast(float) - horizontal_dist).abs() > distance)
 
-                            # 相同固定-高程固定错误率计算
-                            result["height_same_fix_percent"] = round(
-                                (
-                                    filter_hei_same_join_df.shape[0]
-                                    / result["same_time_col_numbers"]
-                                )
-                                * 100,
-                                3,
-                            )
+                        # 相同固定-水平固定错误率
+                        result["distance_same_fix_percent"] = round((filter_sjd.shape[0] / result["same_time_col_numbers"]) * 100, 3)
 
-                            # 相同固定-相同历元高程固定解
-                            shs = same_join_df["hei_err"].abs().sort()
-                            result["same_vfix_precision0"] = round(
-                                shs[int(shs.shape[0] * 0.50)], 3
-                            )
-                            result["same_vfix_precision1"] = round(
-                                shs[int(shs.shape[0] * 0.68)], 3
-                            )
-                            result["same_vfix_precision2"] = round(
-                                shs[int(shs.shape[0] * 0.95)], 3
-                            )
-                            result["same_vfix_precision3"] = round(
-                                shs[int(shs.shape[0] * 0.99)], 3
-                            )
-                            result["same_vfix_precision_rms"] = str(
-                                round(math.sqrt(shs.pow(2).mean()), 3)
-                            )
-
-                            # 相同固定-相同历元水平固定解
-                            sjd = same_join_df.with_columns(
-                                pl.col("lat").fill_null(0).cast(float),
-                                pl.col("lon").fill_null(0).cast(float),
-                                pl.col("alt").fill_null(0).cast(float),
-                                pl.col("lat_right").fill_null(0).cast(float),
-                                pl.col("lon_right").fill_null(0).cast(float),
-                                pl.col("alt_right").fill_null(0).cast(float),
-                            )[
-                                [
-                                    "lat",
-                                    "lon",
-                                    "alt",
-                                    "lat_right",
-                                    "lon_right",
-                                    "alt_right",
-                                    "yaw_right",
-                                    "dt",
-                                ]
-                            ].map_rows(
-                                calculate_enu_error
-                            )
-
-                            # 相同固定-过滤水平固定解大于水平阈值的数据
-                            filter_sjd = sjd.filter(
-                                (pl.col("column_3").cast(float) - horizontal_dist).abs()
-                                > distance
-                            )
-
-                            # 相同固定-水平固定错误率
-                            result["distance_same_fix_percent"] = round(
-                                (filter_sjd.shape[0] / result["same_time_col_numbers"])
-                                * 100,
-                                3,
-                            )
-
-                            # 相同固定-水平固定解
-                            sd = (sjd["column_3"] - horizontal_dist).abs().sort()
-                            result["same_hfix_precision0"] = round(
-                                sd[int(sd.shape[0] * 0.50)], 3
-                            )
-                            result["same_hfix_precision1"] = round(
-                                sd[int(sd.shape[0] * 0.68)], 3
-                            )
-                            result["same_hfix_precision2"] = round(
-                                sd[int(sd.shape[0] * 0.95)], 3
-                            )
-                            result["same_hfix_precision3"] = round(
-                                sd[int(sd.shape[0] * 0.99)], 3
-                            )
-                            result["same_hfix_precision_rms"] = str(
-                                round(math.sqrt(sd.pow(2).mean()), 3)
-                            )
-                        else:
-                            result["same_time_col_numbers"] = "-"
-                            result["height_same_fix_percent"] = "-"
-                            result["distance_same_fix_percent"] = "-"
-                            result["same_vfix_precision0"] = "-"
-                            result["same_vfix_precision1"] = "-"
-                            result["same_vfix_precision2"] = "-"
-                            result["same_vfix_precision3"] = "-"
-                            result["same_vfix_precision_rms"] = "-"
-                            result["same_hfix_precision0"] = "-"
-                            result["same_hfix_precision1"] = "-"
-                            result["same_hfix_precision2"] = "-"
-                            result["same_hfix_precision3"] = "-"
-                            result["same_hfix_precision_rms"] = "-"
+                        # 相同固定-水平固定解
+                        sd = (sjd["column_3"] - horizontal_dist).abs().sort()
+                        result["same_hfix_precision0"] = round(sd[int(sd.shape[0] * 0.50)], 3)
+                        result["same_hfix_precision1"] = round(sd[int(sd.shape[0] * 0.68)], 3)
+                        result["same_hfix_precision2"] = round(sd[int(sd.shape[0] * 0.95)], 3)
+                        result["same_hfix_precision3"] = round(sd[int(sd.shape[0] * 0.99)], 3)
+                        result["same_hfix_precision_rms"] = str(round(math.sqrt(sd.pow(2).mean()), 3))
+                        # else:
+                        #     result["same_time_col_numbers"] = "-"
+                        #     result["height_same_fix_percent"] = "-"
+                        #     result["distance_same_fix_percent"] = "-"
+                        #     result["same_vfix_precision0"] = "-"
+                        #     result["same_vfix_precision1"] = "-"
+                        #     result["same_vfix_precision2"] = "-"
+                        #     result["same_vfix_precision3"] = "-"
+                        #     result["same_vfix_precision_rms"] = "-"
+                        #     result["same_hfix_precision0"] = "-"
+                        #     result["same_hfix_precision1"] = "-"
+                        #     result["same_hfix_precision2"] = "-"
+                        #     result["same_hfix_precision3"] = "-"
+                        #     result["same_hfix_precision_rms"] = "-"
                     else:
                         result["same_time_col_numbers"] = "-"
                         result["height_same_fix_percent"] = "-"
@@ -876,22 +739,18 @@ class AnalysisReport(QObject):
         # 判断测试数据为NMEA格式
         if data_type == 0:
 
-            # 固定解数据计算
+            # 固定解数据计算 - 添加速度过滤
             jds = join_data.filter(pl.col("quality").cast(float) == 4)
+            if speed > 0:
+                jds = jds.filter((pl.col("spd_right").is_not_null()) & (pl.col("spd_right").cast(float) > speed))
             if not jds.is_empty():
 
                 # 总固定历元数
-                result["all_same_time_col_numbers"] = jds.shape[0]
+                result["all_same_time_col_numbers"] = select_dt.filter(pl.col("quality").cast(float) == 4).shape[0]
                 # 过滤出高程大于固定阈值的数据
-                filter_height_df = jds.filter(
-                    pl.col(f"{file_name}-高程误差").abs() > height
-                )
+                filter_height_df = jds.filter(pl.col(f"{file_name}-高程误差").abs() > height)
                 # 总固定-高程固定错误率
-                result["height_all_fix_percent"] = round(
-                    (filter_height_df.shape[0] / result["all_same_time_col_numbers"])
-                    * 100,
-                    3,
-                )
+                result["height_all_fix_percent"] = round((filter_height_df.shape[0] / result["all_same_time_col_numbers"]) * 100, 3)
 
                 # 高程固定解
                 hs = jds[f"{file_name}-高程误差"].abs().sort()
@@ -899,43 +758,19 @@ class AnalysisReport(QObject):
                 result["vfix_precision1"] = round(hs[int(hs.shape[0] * 0.68)], 3)
                 result["vfix_precision2"] = round(hs[int(hs.shape[0] * 0.95)], 3)
                 result["vfix_precision3"] = round(hs[int(hs.shape[0] * 0.99)], 3)
-                result["vfix_precision_rms"] = str(
-                    round(math.sqrt(hs.pow(2).mean()), 3)
-                )
+                result["vfix_precision_rms"] = str(round(math.sqrt(hs.pow(2).mean()), 3))
 
-                jd = jds.with_columns(
-                    pl.col("lat").fill_null(0).cast(float),
-                    pl.col("lon").fill_null(0).cast(float),
-                    pl.col("alt").fill_null(0).cast(float),
-                    pl.col("lat_right").fill_null(0).cast(float),
-                    pl.col("lon_right").fill_null(0).cast(float),
-                    pl.col("alt_right").fill_null(0).cast(float),
-                )[
-                    [
-                        "lat",
-                        "lon",
-                        "alt",
-                        "lat_right",
-                        "lon_right",
-                        "alt_right",
-                        "yaw_right",
-                        "dt",
-                    ]
+                jd = jds.with_columns(pl.col("lat").fill_null(0).cast(float), pl.col("lon").fill_null(0).cast(float), pl.col("alt").fill_null(0).cast(float), pl.col("lat_right").fill_null(0).cast(float), pl.col("lon_right").fill_null(0).cast(float), pl.col("alt_right").fill_null(0).cast(float))[
+                    ["lat", "lon", "alt", "lat_right", "lon_right", "alt_right", "yaw_right", "dt"]
                 ].map_rows(
-                    calculate_enu_error
+                    calculate_enu_error, return_dtype=pl.Struct([pl.Field("east_error", pl.Float64), pl.Field("north_error", pl.Float64), pl.Field("up_error", pl.Float64), pl.Field("dis_error", pl.Float64), pl.Field("x_err", pl.Float64), pl.Field("y_err", pl.Float64), pl.Field("dt", pl.Datetime)])
                 )
 
                 # 过滤出大于水平固定阈值的数据
-                filter_distance_jdf = jd.filter(
-                    (pl.col("column_3").cast(float) - horizontal_dist).abs() > distance
-                )
+                filter_distance_jdf = jd.filter((pl.col("column_3").cast(float) - horizontal_dist).abs() > distance)
 
                 # 总固定-水平固定错误率
-                result["distance_all_fix_percent"] = round(
-                    (filter_distance_jdf.shape[0] / result["all_same_time_col_numbers"])
-                    * 100,
-                    3,
-                )
+                result["distance_all_fix_percent"] = round((filter_distance_jdf.shape[0] / result["all_same_time_col_numbers"]) * 100, 3)
 
                 # 水平固定解
                 jdf = (jd["column_3"] - horizontal_dist).abs().sort()
@@ -943,9 +778,7 @@ class AnalysisReport(QObject):
                 result["hfix_precision1"] = round(jdf[int(jdf.shape[0] * 0.68)], 3)
                 result["hfix_precision2"] = round(jdf[int(jdf.shape[0] * 0.95)], 3)
                 result["hfix_precision3"] = round(jdf[int(jdf.shape[0] * 0.99)], 3)
-                result["hfix_precision_rms"] = str(
-                    round(math.sqrt(jdf.pow(2).mean()), 3)
-                )
+                result["hfix_precision_rms"] = str(round(math.sqrt(jdf.pow(2).mean()), 3))
 
                 # 模式3和模式4
                 if 3 in report_mode or 4 in report_mode:
@@ -954,21 +787,11 @@ class AnalysisReport(QObject):
                     if not x_jd.is_empty():
                         # 横向固定解
                         lonf = jd["column_4"].abs().sort()
-                        result["nshfix_precision0"] = round(
-                            lonf[int(lonf.shape[0] * 0.50)], 3
-                        )
-                        result["nshfix_precision1"] = round(
-                            lonf[int(lonf.shape[0] * 0.68)], 3
-                        )
-                        result["nshfix_precision2"] = round(
-                            lonf[int(lonf.shape[0] * 0.95)], 3
-                        )
-                        result["nshfix_precision3"] = round(
-                            lonf[int(lonf.shape[0] * 0.99)], 3
-                        )
-                        result["nshfix_precision_rms"] = str(
-                            round(math.sqrt(lonf.pow(2).mean()), 3)
-                        )
+                        result["nshfix_precision0"] = round(lonf[int(lonf.shape[0] * 0.50)], 3)
+                        result["nshfix_precision1"] = round(lonf[int(lonf.shape[0] * 0.68)], 3)
+                        result["nshfix_precision2"] = round(lonf[int(lonf.shape[0] * 0.95)], 3)
+                        result["nshfix_precision3"] = round(lonf[int(lonf.shape[0] * 0.99)], 3)
+                        result["nshfix_precision_rms"] = str(round(math.sqrt(lonf.pow(2).mean()), 3))
                     else:
                         result["nshfix_precision0"] = "-"
                         result["nshfix_precision1"] = "-"
@@ -981,21 +804,11 @@ class AnalysisReport(QObject):
                     if not y_jd.is_empty():
                         # 纵向固定解
                         latf = jd["column_5"].abs().sort()
-                        result["wehfix_precision0"] = round(
-                            latf[int(latf.shape[0] * 0.50)], 3
-                        )
-                        result["wehfix_precision1"] = round(
-                            latf[int(latf.shape[0] * 0.68)], 3
-                        )
-                        result["wehfix_precision2"] = round(
-                            latf[int(latf.shape[0] * 0.95)], 3
-                        )
-                        result["wehfix_precision3"] = round(
-                            latf[int(latf.shape[0] * 0.99)], 3
-                        )
-                        result["wehfix_precision_rms"] = str(
-                            round(math.sqrt(latf.pow(2).mean()), 3)
-                        )
+                        result["wehfix_precision0"] = round(latf[int(latf.shape[0] * 0.50)], 3)
+                        result["wehfix_precision1"] = round(latf[int(latf.shape[0] * 0.68)], 3)
+                        result["wehfix_precision2"] = round(latf[int(latf.shape[0] * 0.95)], 3)
+                        result["wehfix_precision3"] = round(latf[int(latf.shape[0] * 0.99)], 3)
+                        result["wehfix_precision_rms"] = str(round(math.sqrt(latf.pow(2).mean()), 3))
                     else:
                         result["wehfix_precision0"] = "-"
                         result["wehfix_precision1"] = "-"
@@ -1045,130 +858,75 @@ class AnalysisReport(QObject):
             if 6 in report_mode:
                 # 判断是否是浮点精度模式且有浮点解时间点
                 if float_time_df is not None and not float_time_df.is_empty():
-                    float_time_df = float_time_df.filter(
-                        (float_time_df["dt"] >= start_time)
-                        & (float_time_df["dt"] < end_time)
-                    )
+                    float_time_df = float_time_df.filter((float_time_df["dt"] >= start_time) & (float_time_df["dt"] < end_time))
                     # 判断填写的时间段内相同历元的浮点解时间表是否为空
                     if not float_time_df.is_empty():
                         # 组合表 - 浮点解
-                        float_join_df = join_data.join(
-                            float_time_df, on="dt", how="inner"
-                        )
+                        float_join_df = join_data.join(float_time_df, on="dt", how="inner")
                         # 判断组合表是否为空
                         if not float_join_df.is_empty():
-                            float_join_df = float_join_df.with_columns(
-                                (
-                                    pl.col("alt").cast(float)
-                                    - pl.col("alt_right").cast(float)
-                                    - vertical_dist
-                                ).alias("hei_err")
-                            )
+                            float_join_df = float_join_df.with_columns((pl.col("alt").cast(float) - pl.col("alt_right").cast(float) - vertical_dist).alias("hei_err"))
                             # 相同浮点-相同的浮点历元数量
-                            result["float_same_time_col_numbers"] = float_join_df.shape[
-                                0
-                            ]
+                            result["float_same_time_col_numbers"] = float_join_df.shape[0]
 
                             # 相同浮点-过滤大于高程浮点错误阈值数据
-                            filter_hei_float_join_df = float_join_df.filter(
-                                pl.col("hei_err").cast(float).abs() > height
-                            )
+                            filter_hei_float_join_df = float_join_df.filter(pl.col("hei_err").cast(float).abs() > height)
 
                             # 相同浮点-高程浮点错误率计算
-                            result["height_same_float_percent"] = round(
-                                (
-                                    filter_hei_float_join_df.shape[0]
-                                    / result["float_same_time_col_numbers"]
-                                )
-                                * 100,
-                                3,
-                            )
+                            result["height_same_float_percent"] = round((filter_hei_float_join_df.shape[0] / result["float_same_time_col_numbers"]) * 100, 3)
 
                             # 相同浮点-相同历元高程浮点解
                             fhs = float_join_df["hei_err"].abs().sort()
-                            result["same_vfloat_precision0"] = round(
-                                fhs[int(fhs.shape[0] * 0.50)], 3
-                            )
-                            result["same_vfloat_precision1"] = round(
-                                fhs[int(fhs.shape[0] * 0.68)], 3
-                            )
-                            result["same_vfloat_precision2"] = round(
-                                fhs[int(fhs.shape[0] * 0.95)], 3
-                            )
-                            result["same_vfloat_precision3"] = round(
-                                fhs[int(fhs.shape[0] * 0.99)], 3
-                            )
-                            result["same_vfloat_precision_rms"] = str(
-                                round(math.sqrt(fhs.pow(2).mean()), 3)
-                            )
+                            result["same_vfloat_precision0"] = round(fhs[int(fhs.shape[0] * 0.50)], 3)
+                            result["same_vfloat_precision1"] = round(fhs[int(fhs.shape[0] * 0.68)], 3)
+                            result["same_vfloat_precision2"] = round(fhs[int(fhs.shape[0] * 0.95)], 3)
+                            result["same_vfloat_precision3"] = round(fhs[int(fhs.shape[0] * 0.99)], 3)
+                            result["same_vfloat_precision_rms"] = str(round(math.sqrt(fhs.pow(2).mean()), 3))
 
                             # 相同浮点-相同历元水平浮点解
                             fjd = float_join_df.with_columns(
-                                pl.col("lat").fill_null(0).cast(float),
-                                pl.col("lon").fill_null(0).cast(float),
-                                pl.col("alt").fill_null(0).cast(float),
-                                pl.col("lat_right").fill_null(0).cast(float),
-                                pl.col("lon_right").fill_null(0).cast(float),
-                                pl.col("alt_right").fill_null(0).cast(float),
-                            )[
-                                [
-                                    "lat",
-                                    "lon",
-                                    "alt",
-                                    "lat_right",
-                                    "lon_right",
-                                    "alt_right",
-                                    "yaw_right",
-                                    "dt",
-                                ]
-                            ].map_rows(
-                                calculate_enu_error
+                                pl.col("lat").fill_null(0).cast(float), pl.col("lon").fill_null(0).cast(float), pl.col("alt").fill_null(0).cast(float), pl.col("lat_right").fill_null(0).cast(float), pl.col("lon_right").fill_null(0).cast(float), pl.col("alt_right").fill_null(0).cast(float)
+                            )[["lat", "lon", "alt", "lat_right", "lon_right", "alt_right", "yaw_right", "dt"]].map_rows(
+                                calculate_enu_error,
+                                return_dtype=pl.Struct([pl.Field("east_error", pl.Float64), pl.Field("north_error", pl.Float64), pl.Field("up_error", pl.Float64), pl.Field("dis_error", pl.Float64), pl.Field("x_err", pl.Float64), pl.Field("y_err", pl.Float64), pl.Field("dt", pl.Datetime)]),
                             )
 
                             # 相同浮点-过滤水平浮点解大于水平阈值的数据
-                            filter_fjd = fjd.filter(
-                                (pl.col("column_3").cast(float) - horizontal_dist).abs()
-                                > distance
-                            )
+                            filter_fjd = fjd.filter((pl.col("column_3").cast(float) - horizontal_dist).abs() > distance)
 
                             # 相同浮点-水平浮点错误率
-                            result["distance_same_float_percent"] = round(
-                                (
-                                    filter_fjd.shape[0]
-                                    / result["float_same_time_col_numbers"]
-                                )
-                                * 100,
-                                3,
-                            )
+                            result["distance_same_float_percent"] = round((filter_fjd.shape[0] / result["float_same_time_col_numbers"]) * 100, 3)
 
                             # 相同浮点-水平浮点解
                             fsd = (fjd["column_3"] - horizontal_dist).abs().sort()
-                            result["same_hfloat_precision0"] = round(
-                                fsd[int(fsd.shape[0] * 0.50)], 3
-                            )
-                            result["same_hfloat_precision1"] = round(
-                                fsd[int(fsd.shape[0] * 0.68)], 3
-                            )
-                            result["same_hfloat_precision2"] = round(
-                                fsd[int(fsd.shape[0] * 0.95)], 3
-                            )
-                            result["same_hfloat_precision3"] = round(
-                                fsd[int(fsd.shape[0] * 0.99)], 3
-                            )
-                            result["same_hfloat_precision_rms"] = str(
-                                round(math.sqrt(fsd.pow(2).mean()), 3)
-                            )
+                            result["same_hfloat_precision0"] = round(fsd[int(fsd.shape[0] * 0.50)], 3)
+                            result["same_hfloat_precision1"] = round(fsd[int(fsd.shape[0] * 0.68)], 3)
+                            result["same_hfloat_precision2"] = round(fsd[int(fsd.shape[0] * 0.95)], 3)
+                            result["same_hfloat_precision3"] = round(fsd[int(fsd.shape[0] * 0.99)], 3)
+                            result["same_hfloat_precision_rms"] = str(round(math.sqrt(fsd.pow(2).mean()), 3))
 
                             # 新增浮点解精度计算：速度、航向、横向、纵向、俯仰、横滚
-                            
+
                             # 速度浮点解精度
-                            if "vel" in float_join_df.columns:
-                                speed_err = float_join_df["vel"].abs()
-                                result["speed_float_precision0"] = round(speed_err[int(speed_err.shape[0] * 0.50)], 3)
-                                result["speed_float_precision1"] = round(speed_err[int(speed_err.shape[0] * 0.68)], 3)
-                                result["speed_float_precision2"] = round(speed_err[int(speed_err.shape[0] * 0.95)], 3)
-                                result["speed_float_precision3"] = round(speed_err[int(speed_err.shape[0] * 0.99)], 3)
-                                result["speed_float_precision_rms"] = str(round(math.sqrt(speed_err.pow(2).mean()), 3))
+                            if "spd" in float_join_df.columns and "spd_right" in float_join_df.columns:
+                                # 计算速度误差（测试速度 - 真值速度）
+                                float_join_df = float_join_df.with_columns((pl.col("spd").cast(pl.Float64, strict=False) - pl.col("spd_right").cast(pl.Float64, strict=False)).alias("spd_err"))
+
+                                # 过滤有效数据（非空）
+                                speed_err = float_join_df["spd_err"].drop_nulls().abs().sort()
+
+                                if speed_err.shape[0] > 0:
+                                    result["speed_float_precision0"] = round(speed_err[int(speed_err.shape[0] * 0.50)], 3)
+                                    result["speed_float_precision1"] = round(speed_err[int(speed_err.shape[0] * 0.68)], 3)
+                                    result["speed_float_precision2"] = round(speed_err[int(speed_err.shape[0] * 0.95)], 3)
+                                    result["speed_float_precision3"] = round(speed_err[int(speed_err.shape[0] * 0.99)], 3)
+                                    result["speed_float_precision_rms"] = str(round(math.sqrt(speed_err.pow(2).mean()), 3))
+                                else:
+                                    result["speed_float_precision0"] = "-"
+                                    result["speed_float_precision1"] = "-"
+                                    result["speed_float_precision2"] = "-"
+                                    result["speed_float_precision3"] = "-"
+                                    result["speed_float_precision_rms"] = "-"
                             else:
                                 result["speed_float_precision0"] = "-"
                                 result["speed_float_precision1"] = "-"
@@ -1178,12 +936,54 @@ class AnalysisReport(QObject):
 
                             # 航向浮点解精度
                             if "yaw" in float_join_df.columns and "yaw_right" in float_join_df.columns:
-                                heading_err = (float_join_df["yaw"] - float_join_df["yaw_right"]).abs()
-                                result["heading_float_precision0"] = round(heading_err[int(heading_err.shape[0] * 0.50)], 3)
-                                result["heading_float_precision1"] = round(heading_err[int(heading_err.shape[0] * 0.68)], 3)
-                                result["heading_float_precision2"] = round(heading_err[int(heading_err.shape[0] * 0.95)], 3)
-                                result["heading_float_precision3"] = round(heading_err[int(heading_err.shape[0] * 0.99)], 3)
-                                result["heading_float_precision_rms"] = str(round(math.sqrt(heading_err.pow(2).mean()), 3))
+                                # 检查是否有有效的航向数据（非空、非0、非"-"）
+                                yaw_series = float_join_df["yaw"]
+                                yaw_right_series = float_join_df["yaw_right"]
+
+                                # 过滤有效数据 - 更安全的方式
+                                try:
+                                    # 先过滤掉null值，然后转换为字符串进行比较
+                                    yaw_not_null = ~yaw_series.is_null()
+                                    yaw_right_not_null = ~yaw_right_series.is_null()
+
+                                    # 只对非null的值进行字符串比较
+                                    yaw_valid = yaw_not_null & (yaw_series.fill_null("").cast(pl.Utf8) != "0") & (yaw_series.fill_null("").cast(pl.Utf8) != "-")
+                                    yaw_right_valid = yaw_right_not_null & (yaw_right_series.fill_null("").cast(pl.Utf8) != "0") & (yaw_right_series.fill_null("").cast(pl.Utf8) != "-")
+
+                                    valid_yaw_mask = yaw_valid & yaw_right_valid
+                                except Exception:
+                                    # 如果转换失败，直接设置为无效
+                                    valid_yaw_mask = pl.Series([False] * len(yaw_series))
+
+                                if valid_yaw_mask.sum() > 0:
+                                    # 过滤有效数据
+                                    valid_data = float_join_df.filter(valid_yaw_mask)
+                                    if not valid_data.is_empty():
+                                        heading_err = (valid_data["yaw"].cast(pl.Float64, strict=False) - valid_data["yaw_right"].cast(pl.Float64, strict=False)).abs().sort()
+                                        if heading_err.shape[0] > 0:
+                                            result["heading_float_precision0"] = round(heading_err[int(heading_err.shape[0] * 0.50)], 3)
+                                            result["heading_float_precision1"] = round(heading_err[int(heading_err.shape[0] * 0.68)], 3)
+                                            result["heading_float_precision2"] = round(heading_err[int(heading_err.shape[0] * 0.95)], 3)
+                                            result["heading_float_precision3"] = round(heading_err[int(heading_err.shape[0] * 0.99)], 3)
+                                            result["heading_float_precision_rms"] = str(round(math.sqrt(heading_err.pow(2).mean()), 3))
+                                        else:
+                                            result["heading_float_precision0"] = "-"
+                                            result["heading_float_precision1"] = "-"
+                                            result["heading_float_precision2"] = "-"
+                                            result["heading_float_precision3"] = "-"
+                                            result["heading_float_precision_rms"] = "-"
+                                    else:
+                                        result["heading_float_precision0"] = "-"
+                                        result["heading_float_precision1"] = "-"
+                                        result["heading_float_precision2"] = "-"
+                                        result["heading_float_precision3"] = "-"
+                                        result["heading_float_precision_rms"] = "-"
+                                else:
+                                    result["heading_float_precision0"] = "-"
+                                    result["heading_float_precision1"] = "-"
+                                    result["heading_float_precision2"] = "-"
+                                    result["heading_float_precision3"] = "-"
+                                    result["heading_float_precision_rms"] = "-"
                             else:
                                 result["heading_float_precision0"] = "-"
                                 result["heading_float_precision1"] = "-"
@@ -1192,29 +992,103 @@ class AnalysisReport(QObject):
                                 result["heading_float_precision_rms"] = "-"
 
                             # 横向浮点解精度（ENU坐标系中的E方向）
-                            lateral_err = fjd["column_0"].abs()  # E方向误差
-                            result["lateral_float_precision0"] = round(lateral_err[int(lateral_err.shape[0] * 0.50)], 3)
-                            result["lateral_float_precision1"] = round(lateral_err[int(lateral_err.shape[0] * 0.68)], 3)
-                            result["lateral_float_precision2"] = round(lateral_err[int(lateral_err.shape[0] * 0.95)], 3)
-                            result["lateral_float_precision3"] = round(lateral_err[int(lateral_err.shape[0] * 0.99)], 3)
-                            result["lateral_float_precision_rms"] = str(round(math.sqrt(lateral_err.pow(2).mean()), 3))
+                            if not fjd.is_empty() and "column_0" in fjd.columns:
+                                # E方向误差
+                                lateral_err = fjd["column_0"].abs().sort()
+                                if lateral_err.shape[0] > 0:
+                                    result["lateral_float_precision0"] = round(lateral_err[int(lateral_err.shape[0] * 0.50)], 3)
+                                    result["lateral_float_precision1"] = round(lateral_err[int(lateral_err.shape[0] * 0.68)], 3)
+                                    result["lateral_float_precision2"] = round(lateral_err[int(lateral_err.shape[0] * 0.95)], 3)
+                                    result["lateral_float_precision3"] = round(lateral_err[int(lateral_err.shape[0] * 0.99)], 3)
+                                    result["lateral_float_precision_rms"] = str(round(math.sqrt(lateral_err.pow(2).mean()), 3))
+                                else:
+                                    result["lateral_float_precision0"] = "-"
+                                    result["lateral_float_precision1"] = "-"
+                                    result["lateral_float_precision2"] = "-"
+                                    result["lateral_float_precision3"] = "-"
+                                    result["lateral_float_precision_rms"] = "-"
+                            else:
+                                result["lateral_float_precision0"] = "-"
+                                result["lateral_float_precision1"] = "-"
+                                result["lateral_float_precision2"] = "-"
+                                result["lateral_float_precision3"] = "-"
+                                result["lateral_float_precision_rms"] = "-"
 
                             # 纵向浮点解精度（ENU坐标系中的N方向）
-                            longitudinal_err = fjd["column_1"].abs()  # N方向误差
-                            result["longitudinal_float_precision0"] = round(longitudinal_err[int(longitudinal_err.shape[0] * 0.50)], 3)
-                            result["longitudinal_float_precision1"] = round(longitudinal_err[int(longitudinal_err.shape[0] * 0.68)], 3)
-                            result["longitudinal_float_precision2"] = round(longitudinal_err[int(longitudinal_err.shape[0] * 0.95)], 3)
-                            result["longitudinal_float_precision3"] = round(longitudinal_err[int(longitudinal_err.shape[0] * 0.99)], 3)
-                            result["longitudinal_float_precision_rms"] = str(round(math.sqrt(longitudinal_err.pow(2).mean()), 3))
+                            if not fjd.is_empty() and "column_1" in fjd.columns:
+                                longitudinal_err = fjd["column_1"].abs().sort()  # N方向误差
+                                if longitudinal_err.shape[0] > 0:
+                                    result["longitudinal_float_precision0"] = round(longitudinal_err[int(longitudinal_err.shape[0] * 0.50)], 3)
+                                    result["longitudinal_float_precision1"] = round(longitudinal_err[int(longitudinal_err.shape[0] * 0.68)], 3)
+                                    result["longitudinal_float_precision2"] = round(longitudinal_err[int(longitudinal_err.shape[0] * 0.95)], 3)
+                                    result["longitudinal_float_precision3"] = round(longitudinal_err[int(longitudinal_err.shape[0] * 0.99)], 3)
+                                    result["longitudinal_float_precision_rms"] = str(round(math.sqrt(longitudinal_err.pow(2).mean()), 3))
+                                else:
+                                    result["longitudinal_float_precision0"] = "-"
+                                    result["longitudinal_float_precision1"] = "-"
+                                    result["longitudinal_float_precision2"] = "-"
+                                    result["longitudinal_float_precision3"] = "-"
+                                    result["longitudinal_float_precision_rms"] = "-"
+                            else:
+                                result["longitudinal_float_precision0"] = "-"
+                                result["longitudinal_float_precision1"] = "-"
+                                result["longitudinal_float_precision2"] = "-"
+                                result["longitudinal_float_precision3"] = "-"
+                                result["longitudinal_float_precision_rms"] = "-"
 
                             # 俯仰浮点解精度
                             if "pitch" in float_join_df.columns and "pitch_right" in float_join_df.columns:
-                                pitch_err = (float_join_df["pitch"] - float_join_df["pitch_right"]).abs()
-                                result["pitch_float_precision0"] = round(pitch_err[int(pitch_err.shape[0] * 0.50)], 3)
-                                result["pitch_float_precision1"] = round(pitch_err[int(pitch_err.shape[0] * 0.68)], 3)
-                                result["pitch_float_precision2"] = round(pitch_err[int(pitch_err.shape[0] * 0.95)], 3)
-                                result["pitch_float_precision3"] = round(pitch_err[int(pitch_err.shape[0] * 0.99)], 3)
-                                result["pitch_float_precision_rms"] = str(round(math.sqrt(pitch_err.pow(2).mean()), 3))
+                                # 检查是否有有效的俯仰数据（非空、非0、非"-"）
+                                pitch_series = float_join_df["pitch"]
+                                pitch_right_series = float_join_df["pitch_right"]
+
+                                # 过滤有效数据 - 更安全的方式
+                                try:
+                                    # 先过滤掉null值，然后转换为字符串进行比较
+                                    pitch_not_null = ~pitch_series.is_null()
+                                    pitch_right_not_null = ~pitch_right_series.is_null()
+
+                                    pitch_valid = pitch_not_null & (pitch_series.fill_null("").cast(pl.Utf8) != "0") & (pitch_series.fill_null("").cast(pl.Utf8) != "-")
+                                    pitch_right_valid = pitch_right_not_null & (pitch_right_series.fill_null("").cast(pl.Utf8) != "0") & (pitch_right_series.fill_null("").cast(pl.Utf8) != "-")
+
+                                    valid_pitch_mask = pitch_valid & pitch_right_valid
+                                except Exception:
+                                    # 如果转换失败，直接设置为无效
+                                    valid_pitch_mask = pl.Series([False] * len(pitch_series))
+
+                                if valid_pitch_mask.sum() > 0:
+                                    # 转换为浮点数并过滤非数值
+                                    pitch_clean = pitch_series.cast(pl.Float64, strict=False)
+                                    pitch_right_clean = pitch_right_series.cast(pl.Float64, strict=False)
+
+                                    # 过滤有效数据
+                                    valid_data = float_join_df.filter(valid_pitch_mask)
+                                    if not valid_data.is_empty():
+                                        pitch_err = (valid_data["pitch"].cast(pl.Float64, strict=False) - valid_data["pitch_right"].cast(pl.Float64, strict=False)).abs().sort()
+                                        if pitch_err.shape[0] > 0:
+                                            result["pitch_float_precision0"] = round(pitch_err[int(pitch_err.shape[0] * 0.50)], 3)
+                                            result["pitch_float_precision1"] = round(pitch_err[int(pitch_err.shape[0] * 0.68)], 3)
+                                            result["pitch_float_precision2"] = round(pitch_err[int(pitch_err.shape[0] * 0.95)], 3)
+                                            result["pitch_float_precision3"] = round(pitch_err[int(pitch_err.shape[0] * 0.99)], 3)
+                                            result["pitch_float_precision_rms"] = str(round(math.sqrt(pitch_err.pow(2).mean()), 3))
+                                        else:
+                                            result["pitch_float_precision0"] = "-"
+                                            result["pitch_float_precision1"] = "-"
+                                            result["pitch_float_precision2"] = "-"
+                                            result["pitch_float_precision3"] = "-"
+                                            result["pitch_float_precision_rms"] = "-"
+                                    else:
+                                        result["pitch_float_precision0"] = "-"
+                                        result["pitch_float_precision1"] = "-"
+                                        result["pitch_float_precision2"] = "-"
+                                        result["pitch_float_precision3"] = "-"
+                                        result["pitch_float_precision_rms"] = "-"
+                                else:
+                                    result["pitch_float_precision0"] = "-"
+                                    result["pitch_float_precision1"] = "-"
+                                    result["pitch_float_precision2"] = "-"
+                                    result["pitch_float_precision3"] = "-"
+                                    result["pitch_float_precision_rms"] = "-"
                             else:
                                 result["pitch_float_precision0"] = "-"
                                 result["pitch_float_precision1"] = "-"
@@ -1224,12 +1098,53 @@ class AnalysisReport(QObject):
 
                             # 横滚浮点解精度
                             if "roll" in float_join_df.columns and "roll_right" in float_join_df.columns:
-                                roll_err = (float_join_df["roll"] - float_join_df["roll_right"]).abs()
-                                result["roll_float_precision0"] = round(roll_err[int(roll_err.shape[0] * 0.50)], 3)
-                                result["roll_float_precision1"] = round(roll_err[int(roll_err.shape[0] * 0.68)], 3)
-                                result["roll_float_precision2"] = round(roll_err[int(roll_err.shape[0] * 0.95)], 3)
-                                result["roll_float_precision3"] = round(roll_err[int(roll_err.shape[0] * 0.99)], 3)
-                                result["roll_float_precision_rms"] = str(round(math.sqrt(roll_err.pow(2).mean()), 3))
+                                # 检查是否有有效的横滚数据（非空、非0、非"-"）
+                                roll_series = float_join_df["roll"]
+                                roll_right_series = float_join_df["roll_right"]
+
+                                # 过滤有效数据 - 更安全的方式
+                                try:
+                                    # 先过滤掉null值，然后转换为字符串进行比较
+                                    roll_not_null = ~roll_series.is_null()
+                                    roll_right_not_null = ~roll_right_series.is_null()
+
+                                    roll_valid = roll_not_null & (roll_series.fill_null("").cast(pl.Utf8) != "0") & (roll_series.fill_null("").cast(pl.Utf8) != "-")
+                                    roll_right_valid = roll_right_not_null & (roll_right_series.fill_null("").cast(pl.Utf8) != "0") & (roll_right_series.fill_null("").cast(pl.Utf8) != "-")
+
+                                    valid_roll_mask = roll_valid & roll_right_valid
+                                except Exception:
+                                    # 如果转换失败，直接设置为无效
+                                    valid_roll_mask = pl.Series([False] * len(roll_series))
+
+                                if valid_roll_mask.sum() > 0:
+                                    # 过滤有效数据
+                                    valid_data = float_join_df.filter(valid_roll_mask)
+                                    if not valid_data.is_empty():
+                                        roll_err = (valid_data["roll"].cast(pl.Float64, strict=False) - valid_data["roll_right"].cast(pl.Float64, strict=False)).abs().sort()
+                                        if roll_err.shape[0] > 0:
+                                            result["roll_float_precision0"] = round(roll_err[int(roll_err.shape[0] * 0.50)], 3)
+                                            result["roll_float_precision1"] = round(roll_err[int(roll_err.shape[0] * 0.68)], 3)
+                                            result["roll_float_precision2"] = round(roll_err[int(roll_err.shape[0] * 0.95)], 3)
+                                            result["roll_float_precision3"] = round(roll_err[int(roll_err.shape[0] * 0.99)], 3)
+                                            result["roll_float_precision_rms"] = str(round(math.sqrt(roll_err.pow(2).mean()), 3))
+                                        else:
+                                            result["roll_float_precision0"] = "-"
+                                            result["roll_float_precision1"] = "-"
+                                            result["roll_float_precision2"] = "-"
+                                            result["roll_float_precision3"] = "-"
+                                            result["roll_float_precision_rms"] = "-"
+                                    else:
+                                        result["roll_float_precision0"] = "-"
+                                        result["roll_float_precision1"] = "-"
+                                        result["roll_float_precision2"] = "-"
+                                        result["roll_float_precision3"] = "-"
+                                        result["roll_float_precision_rms"] = "-"
+                                else:
+                                    result["roll_float_precision0"] = "-"
+                                    result["roll_float_precision1"] = "-"
+                                    result["roll_float_precision2"] = "-"
+                                    result["roll_float_precision3"] = "-"
+                                    result["roll_float_precision_rms"] = "-"
                             else:
                                 result["roll_float_precision0"] = "-"
                                 result["roll_float_precision1"] = "-"
@@ -1407,31 +1322,13 @@ class AnalysisReport(QObject):
                 result["vlock_precision1"] = round(hs[int(hs.shape[0] * 0.68)], 3)
                 result["vlock_precision2"] = round(hs[int(hs.shape[0] * 0.95)], 3)
                 result["vlock_precision3"] = round(hs[int(hs.shape[0] * 0.99)], 3)
-                result["vlock_precision_rms"] = str(
-                    round(math.sqrt(hs.pow(2).mean()), 3)
-                )
+                result["vlock_precision_rms"] = str(round(math.sqrt(hs.pow(2).mean()), 3))
 
                 # 计算水平、东、北、天等方向的误差
-                jdm = jd.with_columns(
-                    pl.col("lat").fill_null(0).cast(float),
-                    pl.col("lon").fill_null(0).cast(float),
-                    pl.col("alt").fill_null(0).cast(float),
-                    pl.col("lat_right").fill_null(0).cast(float),
-                    pl.col("lon_right").fill_null(0).cast(float),
-                    pl.col("alt_right").fill_null(0).cast(float),
-                )[
-                    [
-                        "lat",
-                        "lon",
-                        "alt",
-                        "lat_right",
-                        "lon_right",
-                        "alt_right",
-                        "yaw_right",
-                        "dt",
-                    ]
+                jdm = jd.with_columns(pl.col("lat").fill_null(0).cast(float), pl.col("lon").fill_null(0).cast(float), pl.col("alt").fill_null(0).cast(float), pl.col("lat_right").fill_null(0).cast(float), pl.col("lon_right").fill_null(0).cast(float), pl.col("alt_right").fill_null(0).cast(float))[
+                    ["lat", "lon", "alt", "lat_right", "lon_right", "alt_right", "yaw_right", "dt"]
                 ].map_rows(
-                    calculate_enu_error
+                    calculate_enu_error, return_dtype=pl.Struct([pl.Field("east_error", pl.Float64), pl.Field("north_error", pl.Float64), pl.Field("up_error", pl.Float64), pl.Field("dis_error", pl.Float64), pl.Field("x_err", pl.Float64), pl.Field("y_err", pl.Float64), pl.Field("dt", pl.Datetime)])
                 )
 
                 # 水平失锁精度
@@ -1440,9 +1337,7 @@ class AnalysisReport(QObject):
                 result["hlock_precision1"] = round(jdlc[int(jdlc.shape[0] * 0.68)], 3)
                 result["hlock_precision2"] = round(jdlc[int(jdlc.shape[0] * 0.95)], 3)
                 result["hlock_precision3"] = round(jdlc[int(jdlc.shape[0] * 0.99)], 3)
-                result["hlock_precision_rms"] = str(
-                    round(math.sqrt(jdlc.pow(2).mean()), 3)
-                )
+                result["hlock_precision_rms"] = str(round(math.sqrt(jdlc.pow(2).mean()), 3))
 
                 # 模式3和模式4
                 if 3 in report_mode or 4 in report_mode:
@@ -1451,21 +1346,11 @@ class AnalysisReport(QObject):
                     if not x_jd.is_empty():
                         # 横向失锁精度
                         lonlc = jdm["column_4"].abs().sort()
-                        result["nshlock_precision0"] = round(
-                            lonlc[int(lonlc.shape[0] * 0.50)], 3
-                        )
-                        result["nshlock_precision1"] = round(
-                            lonlc[int(lonlc.shape[0] * 0.68)], 3
-                        )
-                        result["nshlock_precision2"] = round(
-                            lonlc[int(lonlc.shape[0] * 0.95)], 3
-                        )
-                        result["nshlock_precision3"] = round(
-                            lonlc[int(lonlc.shape[0] * 0.99)], 3
-                        )
-                        result["nshlock_precision_rms"] = str(
-                            round(math.sqrt(lonlc.pow(2).mean()), 3)
-                        )
+                        result["nshlock_precision0"] = round(lonlc[int(lonlc.shape[0] * 0.50)], 3)
+                        result["nshlock_precision1"] = round(lonlc[int(lonlc.shape[0] * 0.68)], 3)
+                        result["nshlock_precision2"] = round(lonlc[int(lonlc.shape[0] * 0.95)], 3)
+                        result["nshlock_precision3"] = round(lonlc[int(lonlc.shape[0] * 0.99)], 3)
+                        result["nshlock_precision_rms"] = str(round(math.sqrt(lonlc.pow(2).mean()), 3))
                     else:
                         result["nshlock_precision0"] = "-"
                         result["nshlock_precision1"] = "-"
@@ -1478,21 +1363,11 @@ class AnalysisReport(QObject):
                     if not y_jd.is_empty():
                         # 纵向失锁精度
                         latlc = jdm["column_5"].abs().sort()
-                        result["wehlock_precision0"] = round(
-                            latlc[int(latlc.shape[0] * 0.50)], 3
-                        )
-                        result["wehlock_precision1"] = round(
-                            latlc[int(latlc.shape[0] * 0.68)], 3
-                        )
-                        result["wehlock_precision2"] = round(
-                            latlc[int(latlc.shape[0] * 0.95)], 3
-                        )
-                        result["wehlock_precision3"] = round(
-                            latlc[int(latlc.shape[0] * 0.99)], 3
-                        )
-                        result["wehlock_precision_rms"] = str(
-                            round(math.sqrt(latlc.pow(2).mean()), 3)
-                        )
+                        result["wehlock_precision0"] = round(latlc[int(latlc.shape[0] * 0.50)], 3)
+                        result["wehlock_precision1"] = round(latlc[int(latlc.shape[0] * 0.68)], 3)
+                        result["wehlock_precision2"] = round(latlc[int(latlc.shape[0] * 0.95)], 3)
+                        result["wehlock_precision3"] = round(latlc[int(latlc.shape[0] * 0.99)], 3)
+                        result["wehlock_precision_rms"] = str(round(math.sqrt(latlc.pow(2).mean()), 3))
                     else:
                         result["wehlock_precision0"] = "-"
                         result["wehlock_precision1"] = "-"
@@ -1589,36 +1464,27 @@ class AnalysisReport(QObject):
                 result["wehlock_precision3"] = "-"
                 result["wehlock_precision_rms"] = "-"
         else:
-            raise Exception(
-                f"当前数据类型为：{data_type} 不支持计算航向数据，只支持nmea和float和float+类型数据"
-            )
+            raise Exception(f"当前数据类型为：{data_type} 不支持计算航向数据，只支持nmea和float和float+类型数据")
 
         print("开始计算速度相关数据！")
 
         # 模式2、模式3、模式4、模式5
         if 2 in report_mode or 3 in report_mode or 4 in report_mode or 5 in report_mode:
             # 速度
-            jd = join_data.filter(
-                (pl.col("spd").is_not_null())
-                & (pl.col("spd").cast(str) != "")
-                & (pl.col("spd_right").is_not_null())
-                & (pl.col("spd_right").cast(str) != "")
-            )
+            jd = join_data.filter((pl.col("spd").is_not_null()) & (pl.col("spd").cast(str) != "") & (pl.col("spd_right").is_not_null()) & (pl.col("spd_right").cast(str) != ""))
+            # 添加速度筛选
+            if speed > 0:
+                jd = jd.filter(pl.col("spd_right").cast(float) > speed)
+
             if not jd.is_empty():
-                jd = jd.with_columns(
-                    (pl.col("spd").cast(float) - pl.col("spd_right").cast(float)).alias(
-                        f"{file_name}-速度误差"
-                    )
-                )
+                jd = jd.with_columns((pl.col("spd").cast(float) - pl.col("spd_right").cast(float)).alias(f"{file_name}-速度误差"))
                 # 速度所有解
                 spd = jd[f"{file_name}-速度误差"].abs().sort()
                 result["spd_all_precision0"] = round(spd[int(spd.shape[0] * 0.50)], 3)
                 result["spd_all_precision1"] = round(spd[int(spd.shape[0] * 0.68)], 3)
                 result["spd_all_precision2"] = round(spd[int(spd.shape[0] * 0.95)], 3)
                 result["spd_all_precision3"] = round(spd[int(spd.shape[0] * 0.99)], 3)
-                result["spd_all_precision_rms"] = str(
-                    round(math.sqrt(spd.pow(2).mean()), 3)
-                )
+                result["spd_all_precision_rms"] = str(round(math.sqrt(spd.pow(2).mean()), 3))
 
                 # 计算速度误差
                 spd_err_df = jd.select(pl.col("dt"), pl.col(f"{file_name}-速度误差"))
@@ -1630,21 +1496,11 @@ class AnalysisReport(QObject):
                     if not jdf.is_empty():
                         # 速度固定解
                         spd = jdf[f"{file_name}-速度误差"].abs().sort()
-                        result["spd_fix_precision0"] = round(
-                            spd[int(spd.shape[0] * 0.50)], 3
-                        )
-                        result["spd_fix_precision1"] = round(
-                            spd[int(spd.shape[0] * 0.68)], 3
-                        )
-                        result["spd_fix_precision2"] = round(
-                            spd[int(spd.shape[0] * 0.95)], 3
-                        )
-                        result["spd_fix_precision3"] = round(
-                            spd[int(spd.shape[0] * 0.99)], 3
-                        )
-                        result["spd_fix_precision_rms"] = str(
-                            round(math.sqrt(spd.pow(2).mean()), 3)
-                        )
+                        result["spd_fix_precision0"] = round(spd[int(spd.shape[0] * 0.50)], 3)
+                        result["spd_fix_precision1"] = round(spd[int(spd.shape[0] * 0.68)], 3)
+                        result["spd_fix_precision2"] = round(spd[int(spd.shape[0] * 0.95)], 3)
+                        result["spd_fix_precision3"] = round(spd[int(spd.shape[0] * 0.99)], 3)
+                        result["spd_fix_precision_rms"] = str(round(math.sqrt(spd.pow(2).mean()), 3))
                     else:
                         result["spd_fix_precision0"] = "-"
                         result["spd_fix_precision1"] = "-"
@@ -1656,21 +1512,11 @@ class AnalysisReport(QObject):
                     if not jdl.is_empty():
                         # 速度失锁精度
                         spd = jdl[f"{file_name}-速度误差"].abs().sort()
-                        result["spd_lock_precision0"] = round(
-                            spd[int(spd.shape[0] * 0.50)], 3
-                        )
-                        result["spd_lock_precision1"] = round(
-                            spd[int(spd.shape[0] * 0.68)], 3
-                        )
-                        result["spd_lock_precision2"] = round(
-                            spd[int(spd.shape[0] * 0.95)], 3
-                        )
-                        result["spd_lock_precision3"] = round(
-                            spd[int(spd.shape[0] * 0.99)], 3
-                        )
-                        result["spd_lock_precision_rms"] = str(
-                            round(math.sqrt(spd.pow(2).mean()), 3)
-                        )
+                        result["spd_lock_precision0"] = round(spd[int(spd.shape[0] * 0.50)], 3)
+                        result["spd_lock_precision1"] = round(spd[int(spd.shape[0] * 0.68)], 3)
+                        result["spd_lock_precision2"] = round(spd[int(spd.shape[0] * 0.95)], 3)
+                        result["spd_lock_precision3"] = round(spd[int(spd.shape[0] * 0.99)], 3)
+                        result["spd_lock_precision_rms"] = str(round(math.sqrt(spd.pow(2).mean()), 3))
                     else:
                         result["spd_lock_precision0"] = "-"
                         result["spd_lock_precision1"] = "-"
@@ -1691,9 +1537,7 @@ class AnalysisReport(QObject):
                     result["spd_lock_precision3"] = "-"
                     result["spd_lock_precision_rms"] = "-"
                 else:
-                    raise Exception(
-                        f"当前数据类型为：{data_type} 不支持计算速度数据，只支持nmea和float类型数据"
-                    )
+                    raise Exception(f"当前数据类型为：{data_type} 不支持计算速度数据，只支持nmea和float类型数据")
             else:
                 result["spd_all_precision0"] = "-"
                 result["spd_all_precision1"] = "-"
@@ -1715,12 +1559,7 @@ class AnalysisReport(QObject):
 
             print("开始计算航向相关数据！")
             # 航向
-            data = join_data.filter(
-                (pl.col("yaw").is_not_null())
-                & (pl.col("yaw").cast(str) != "")
-                & (pl.col("yaw_right").is_not_null())
-                & (pl.col("yaw_right").cast(str) != "")
-            )
+            data = join_data.filter((pl.col("yaw").is_not_null()) & (pl.col("yaw").cast(str) != "") & (pl.col("yaw_right").is_not_null()) & (pl.col("yaw_right").cast(str) != ""))
             if not data.is_empty():
                 # 航向所有解
                 # 判断真值和测试值都为NMEA格式
@@ -1728,122 +1567,120 @@ class AnalysisReport(QObject):
                     try:
                         data = data.filter(pl.col("spd_right").cast(float) > speed)
                         if data.is_empty():
-                            raise ValueError(
-                                f"计算航向数据时，你的真值数据中，没有速度大于{speed}m/s 的数据，这会导致纯卫导情况下的heading失锁数据计算不正确！"
-                            )
+                            print(f"警告：航向计算时速度筛选(>{speed})后数据为空，航向精度结果设置为'-'")
+                            # 设置所有航向精度结果为"-"
+                            result["yaw_all_precision0"] = "-"
+                            result["yaw_all_precision1"] = "-"
+                            result["yaw_all_precision2"] = "-"
+                            result["yaw_all_precision3"] = "-"
+                            result["yaw_all_precision_rms"] = "-"
+                            result["yaw_fix_precision0"] = "-"
+                            result["yaw_fix_precision1"] = "-"
+                            result["yaw_fix_precision2"] = "-"
+                            result["yaw_fix_precision3"] = "-"
+                            result["yaw_fix_precision_rms"] = "-"
+                            result["yaw_lock_precision0"] = "-"
+                            result["yaw_lock_precision1"] = "-"
+                            result["yaw_lock_precision2"] = "-"
+                            result["yaw_lock_precision3"] = "-"
+                            result["yaw_lock_precision_rms"] = "-"
+                            # 跳过后续航向计算
+                            data = pl.DataFrame()
                     except:
-                        print(
-                            f"在真值筛选速度数据时为空，没有速度大于{speed}m/s 的数据，请检查真值内的速度数据是否正确！"
-                        )
-                yaw_error = (
-                    pl.col("yaw").cast(float) - yaw_er - pl.col("yaw_right").cast(float)
-                )
-                data = data.with_columns(
-                    [
-                        pl.when(yaw_error > 180)
-                        .then(yaw_error - 360)
-                        .when(yaw_error < -180)
-                        .then(yaw_error + 360)
-                        .otherwise(yaw_error)
-                        .alias(f"{file_name}-航向误差"),
-                        yaw_error.abs().alias("a_b"),
-                    ]
-                )
-                data = data.with_columns(abs(360 - pl.col("a_b")).alias("aa_b"))
-                data = data.with_columns(
-                    pl.min_horizontal(["a_b", "aa_b"]).alias("yaw_err")
-                )
-                n = data["yaw_err"].sort()
-                # 计算航向所有解
-                result["yaw_all_precision0"] = round(n[int(n.shape[0] * 0.50) - 1], 3)
-                result["yaw_all_precision1"] = round(n[int(n.shape[0] * 0.68) - 1], 3)
-                result["yaw_all_precision2"] = round(n[int(n.shape[0] * 0.95) - 1], 3)
-                result["yaw_all_precision3"] = round(n[int(n.shape[0] * 0.99) - 1], 3)
-                result["yaw_all_precision_rms"] = str(
-                    round(math.sqrt(n.pow(2).mean()), 3)
-                )
+                        print(f"在真值筛选速度数据时为空，没有速度大于{speed}m/s 的数据，请检查真值内的速度数据是否正确！")
+                        # 设置所有航向精度结果为"-"
+                        result["yaw_all_precision0"] = "-"
+                        result["yaw_all_precision1"] = "-"
+                        result["yaw_all_precision2"] = "-"
+                        result["yaw_all_precision3"] = "-"
+                        result["yaw_all_precision_rms"] = "-"
+                        result["yaw_fix_precision0"] = "-"
+                        result["yaw_fix_precision1"] = "-"
+                        result["yaw_fix_precision2"] = "-"
+                        result["yaw_fix_precision3"] = "-"
+                        result["yaw_fix_precision_rms"] = "-"
+                        result["yaw_lock_precision0"] = "-"
+                        result["yaw_lock_precision1"] = "-"
+                        result["yaw_lock_precision2"] = "-"
+                        result["yaw_lock_precision3"] = "-"
+                        result["yaw_lock_precision_rms"] = "-"
+                        data = pl.DataFrame()
 
-                # 计算航向误差
-                yaw_err_df = data.select(pl.col("dt"), pl.col(f"{file_name}-航向误差"))
-                if not yaw_err_df.is_empty():
-                    df_list.append(yaw_err_df)
-
-                # 测试数据格式为NMEA
-                if data_type == 0:
-
-                    # 航向过滤固定解
-                    n = data.filter(pl.col("quality").cast(float) == 4)[
-                        "yaw_err"
-                    ].sort()
-
+                # 只在数据不为空时执行航向计算
+                if not data.is_empty():
+                    yaw_error = pl.col("yaw").cast(float) - yaw_er - pl.col("yaw_right").cast(float)
+                    data = data.with_columns([pl.when(yaw_error > 180).then(yaw_error - 360).when(yaw_error < -180).then(yaw_error + 360).otherwise(yaw_error).alias(f"{file_name}-航向误差"), yaw_error.abs().alias("a_b")])
+                    data = data.with_columns(abs(360 - pl.col("a_b")).alias("aa_b"))
+                    data = data.with_columns(pl.min_horizontal(["a_b", "aa_b"]).alias("yaw_err"))
+                    n = data["yaw_err"].sort()
+                    # 计算航向所有解
                     if not n.is_empty():
-                        result["yaw_fix_precision0"] = round(
-                            n[int(n.shape[0] * 0.50) - 1], 3
-                        )
-                        result["yaw_fix_precision1"] = round(
-                            n[int(n.shape[0] * 0.68) - 1], 3
-                        )
-                        result["yaw_fix_precision2"] = round(
-                            n[int(n.shape[0] * 0.95) - 1], 3
-                        )
-                        result["yaw_fix_precision3"] = round(
-                            n[int(n.shape[0] * 0.99) - 1], 3
-                        )
-                        result["yaw_fix_precision_rms"] = str(
-                            round(math.sqrt(n.pow(2).mean()), 3)
-                        )
+                        result["yaw_all_precision0"] = round(n[int(n.shape[0] * 0.50) - 1], 3)
+                        result["yaw_all_precision1"] = round(n[int(n.shape[0] * 0.68) - 1], 3)
+                        result["yaw_all_precision2"] = round(n[int(n.shape[0] * 0.95) - 1], 3)
+                        result["yaw_all_precision3"] = round(n[int(n.shape[0] * 0.99) - 1], 3)
+                        result["yaw_all_precision_rms"] = str(round(math.sqrt(n.pow(2).mean()), 3))
                     else:
+                        result["yaw_all_precision0"] = "-"
+                        result["yaw_all_precision1"] = "-"
+                        result["yaw_all_precision2"] = "-"
+                        result["yaw_all_precision3"] = "-"
+                        result["yaw_all_precision_rms"] = "-"
+
+                    # 计算航向误差
+                    yaw_err_df = data.select(pl.col("dt"), pl.col(f"{file_name}-航向误差"))
+                    if not yaw_err_df.is_empty():
+                        df_list.append(yaw_err_df)
+
+                    # 测试数据格式为NMEA
+                    if data_type == 0:
+                        # 航向过滤固定解
+                        n = data.filter(pl.col("quality").cast(float) == 4)["yaw_err"].sort()
+
+                        if not n.is_empty():
+                            result["yaw_fix_precision0"] = round(n[int(n.shape[0] * 0.50) - 1], 3)
+                            result["yaw_fix_precision1"] = round(n[int(n.shape[0] * 0.68) - 1], 3)
+                            result["yaw_fix_precision2"] = round(n[int(n.shape[0] * 0.95) - 1], 3)
+                            result["yaw_fix_precision3"] = round(n[int(n.shape[0] * 0.99) - 1], 3)
+                            result["yaw_fix_precision_rms"] = str(round(math.sqrt(n.pow(2).mean()), 3))
+                        else:
+                            result["yaw_fix_precision0"] = "-"
+                            result["yaw_fix_precision1"] = "-"
+                            result["yaw_fix_precision2"] = "-"
+                            result["yaw_fix_precision3"] = "-"
+                            result["yaw_fix_precision_rms"] = "-"
+
+                        # 航向失锁精度
+                        n = data.filter(pl.col("quality").cast(float) == 6)["yaw_err"].sort()
+
+                        if not n.is_empty():
+                            result["yaw_lock_precision0"] = round(n[int(n.shape[0] * 0.50) - 1], 3)
+                            result["yaw_lock_precision1"] = round(n[int(n.shape[0] * 0.68) - 1], 3)
+                            result["yaw_lock_precision2"] = round(n[int(n.shape[0] * 0.95) - 1], 3)
+                            result["yaw_lock_precision3"] = round(n[int(n.shape[0] * 0.99) - 1], 3)
+                            result["yaw_lock_precision_rms"] = str(round(math.sqrt(n.pow(2).mean()), 3))
+                        else:
+                            result["yaw_lock_precision0"] = "-"
+                            result["yaw_lock_precision1"] = "-"
+                            result["yaw_lock_precision2"] = "-"
+                            result["yaw_lock_precision3"] = "-"
+                            result["yaw_lock_precision_rms"] = "-"
+
+                    elif data_type == 1 or data_type == 2:
                         result["yaw_fix_precision0"] = "-"
                         result["yaw_fix_precision1"] = "-"
                         result["yaw_fix_precision2"] = "-"
                         result["yaw_fix_precision3"] = "-"
                         result["yaw_fix_precision_rms"] = "-"
 
-                    # 航向失锁精度
-                    n = data.filter(pl.col("quality").cast(float) == 6)[
-                        "yaw_err"
-                    ].sort()
-
-                    if not n.is_empty():
-                        result["yaw_lock_precision0"] = round(
-                            n[int(n.shape[0] * 0.50) - 1], 3
-                        )
-                        result["yaw_lock_precision1"] = round(
-                            n[int(n.shape[0] * 0.68) - 1], 3
-                        )
-                        result["yaw_lock_precision2"] = round(
-                            n[int(n.shape[0] * 0.95) - 1], 3
-                        )
-                        result["yaw_lock_precision3"] = round(
-                            n[int(n.shape[0] * 0.99) - 1], 3
-                        )
-                        result["yaw_lock_precision_rms"] = str(
-                            round(math.sqrt(n.pow(2).mean()), 3)
-                        )
-                    else:
                         result["yaw_lock_precision0"] = "-"
                         result["yaw_lock_precision1"] = "-"
                         result["yaw_lock_precision2"] = "-"
                         result["yaw_lock_precision3"] = "-"
                         result["yaw_lock_precision_rms"] = "-"
 
-                elif data_type == 1 or data_type == 2:
-                    result["yaw_fix_precision0"] = "-"
-                    result["yaw_fix_precision1"] = "-"
-                    result["yaw_fix_precision2"] = "-"
-                    result["yaw_fix_precision3"] = "-"
-                    result["yaw_fix_precision_rms"] = "-"
-
-                    result["yaw_lock_precision0"] = "-"
-                    result["yaw_lock_precision1"] = "-"
-                    result["yaw_lock_precision2"] = "-"
-                    result["yaw_lock_precision3"] = "-"
-                    result["yaw_lock_precision_rms"] = "-"
-
-                else:
-                    raise Exception(
-                        f"当前数据类型为：{data_type} 不支持计算航向数据，只支持nmea和float类型数据"
-                    )
+                    else:
+                        raise Exception(f"当前数据类型为：{data_type} 不支持计算航向数据，只支持nmea和float类型数据")
             else:
                 result["yaw_all_precision0"] = "-"
                 result["yaw_all_precision1"] = "-"
@@ -1867,33 +1704,12 @@ class AnalysisReport(QObject):
         # 报告为模式4
         if 4 in report_mode or 5 in report_mode:
             # 横滚 roll
-            data = join_data.filter(
-                (pl.col("roll").is_not_null())
-                & (pl.col("roll").cast(str) != "")
-                & (pl.col("roll_right").is_not_null())
-                & (pl.col("roll_right").cast(str) != "")
-            )
+            data = join_data.filter((pl.col("roll").is_not_null()) & (pl.col("roll").cast(str) != "") & (pl.col("roll_right").is_not_null()) & (pl.col("roll_right").cast(str) != ""))
             if not data.is_empty():
-                roll_error = (
-                    pl.col("roll").cast(float)
-                    - roll_er
-                    - pl.col("roll_right").cast(float)
-                )
-                data = data.with_columns(
-                    [
-                        pl.when(roll_error > 180)
-                        .then(roll_error - 360)
-                        .when(roll_error < -180)
-                        .then(roll_error + 360)
-                        .otherwise(roll_error)
-                        .alias(f"{file_name}-横滚角误差"),
-                        roll_error.abs().alias("a_b"),
-                    ]
-                )
+                roll_error = pl.col("roll").cast(float) - roll_er - pl.col("roll_right").cast(float)
+                data = data.with_columns([pl.when(roll_error > 180).then(roll_error - 360).when(roll_error < -180).then(roll_error + 360).otherwise(roll_error).alias(f"{file_name}-横滚角误差"), roll_error.abs().alias("a_b")])
                 data = data.with_columns(abs(360 - pl.col("a_b")).alias("aa_b"))
-                data = data.with_columns(
-                    pl.min_horizontal(["a_b", "aa_b"]).alias("roll_err")
-                )
+                data = data.with_columns(pl.min_horizontal(["a_b", "aa_b"]).alias("roll_err"))
                 n = data["roll_err"].sort()
 
                 # 计算横滚所有解
@@ -1901,14 +1717,10 @@ class AnalysisReport(QObject):
                 result["roll_all_precision1"] = round(n[int(n.shape[0] * 0.68)], 3)
                 result["roll_all_precision2"] = round(n[int(n.shape[0] * 0.95)], 3)
                 result["roll_all_precision3"] = round(n[int(n.shape[0] * 0.99)], 3)
-                result["roll_all_precision_rms"] = str(
-                    round(math.sqrt(n.pow(2).mean()), 3)
-                )
+                result["roll_all_precision_rms"] = str(round(math.sqrt(n.pow(2).mean()), 3))
 
                 # 计算横滚误差
-                roll_err_df = data.select(
-                    pl.col("dt"), pl.col(f"{file_name}-横滚角误差")
-                )
+                roll_err_df = data.select(pl.col("dt"), pl.col(f"{file_name}-横滚角误差"))
                 if not roll_err_df.is_empty():
                     df_list.append(roll_err_df)
 
@@ -1916,26 +1728,14 @@ class AnalysisReport(QObject):
                 if data_type == 0:
 
                     # 横滚角 固定解计算
-                    n = data.filter(pl.col("quality").cast(float) == 4)[
-                        "roll_err"
-                    ].sort()
+                    n = data.filter(pl.col("quality").cast(float) == 4)["roll_err"].sort()
 
                     if not n.is_empty():
-                        result["roll_fix_precision0"] = round(
-                            n[int(n.shape[0] * 0.50)], 3
-                        )
-                        result["roll_fix_precision1"] = round(
-                            n[int(n.shape[0] * 0.68)], 3
-                        )
-                        result["roll_fix_precision2"] = round(
-                            n[int(n.shape[0] * 0.95)], 3
-                        )
-                        result["roll_fix_precision3"] = round(
-                            n[int(n.shape[0] * 0.99)], 3
-                        )
-                        result["roll_fix_precision_rms"] = str(
-                            round(math.sqrt(n.pow(2).mean()), 3)
-                        )
+                        result["roll_fix_precision0"] = round(n[int(n.shape[0] * 0.50)], 3)
+                        result["roll_fix_precision1"] = round(n[int(n.shape[0] * 0.68)], 3)
+                        result["roll_fix_precision2"] = round(n[int(n.shape[0] * 0.95)], 3)
+                        result["roll_fix_precision3"] = round(n[int(n.shape[0] * 0.99)], 3)
+                        result["roll_fix_precision_rms"] = str(round(math.sqrt(n.pow(2).mean()), 3))
                     else:
                         result["roll_fix_precision0"] = "-"
                         result["roll_fix_precision1"] = "-"
@@ -1944,26 +1744,14 @@ class AnalysisReport(QObject):
                         result["roll_fix_precision_rms"] = "-"
 
                     # 横滚角 失锁计算
-                    n = data.filter(pl.col("quality").cast(float) == 6)[
-                        "roll_err"
-                    ].sort()
+                    n = data.filter(pl.col("quality").cast(float) == 6)["roll_err"].sort()
 
                     if not n.is_empty():
-                        result["roll_lock_precision0"] = round(
-                            n[int(n.shape[0] * 0.50)], 3
-                        )
-                        result["roll_lock_precision1"] = round(
-                            n[int(n.shape[0] * 0.68)], 3
-                        )
-                        result["roll_lock_precision2"] = round(
-                            n[int(n.shape[0] * 0.95)], 3
-                        )
-                        result["roll_lock_precision3"] = round(
-                            n[int(n.shape[0] * 0.99)], 3
-                        )
-                        result["roll_lock_precision_rms"] = str(
-                            round(math.sqrt(n.pow(2).mean()), 3)
-                        )
+                        result["roll_lock_precision0"] = round(n[int(n.shape[0] * 0.50)], 3)
+                        result["roll_lock_precision1"] = round(n[int(n.shape[0] * 0.68)], 3)
+                        result["roll_lock_precision2"] = round(n[int(n.shape[0] * 0.95)], 3)
+                        result["roll_lock_precision3"] = round(n[int(n.shape[0] * 0.99)], 3)
+                        result["roll_lock_precision_rms"] = str(round(math.sqrt(n.pow(2).mean()), 3))
                     else:
                         result["roll_lock_precision0"] = "-"
                         result["roll_lock_precision1"] = "-"
@@ -1984,9 +1772,7 @@ class AnalysisReport(QObject):
                     result["roll_lock_precision3"] = "-"
                     result["roll_lock_precision_rms"] = "-"
                 else:
-                    raise Exception(
-                        f"当前数据类型为：{data_type} 不支持计算横滚数据，只支持nmea和float类型数据"
-                    )
+                    raise Exception(f"当前数据类型为：{data_type} 不支持计算横滚数据，只支持nmea和float类型数据")
             else:
                 result["roll_all_precision0"] = "-"
                 result["roll_all_precision1"] = "-"
@@ -2008,36 +1794,15 @@ class AnalysisReport(QObject):
 
             print("开始计算俯仰相关数据！")
             # 俯仰  pitch
-            data = join_data.filter(
-                (pl.col("pitch").is_not_null())
-                & (pl.col("pitch").cast(str) != "")
-                & (pl.col("pitch_right").is_not_null())
-                & (pl.col("pitch_right").cast(str) != "")
-            )
+            data = join_data.filter((pl.col("pitch").is_not_null()) & (pl.col("pitch").cast(str) != "") & (pl.col("pitch_right").is_not_null()) & (pl.col("pitch_right").cast(str) != ""))
             # 判断过滤数据后是否为空
             if not data.is_empty():
 
                 # 俯仰角所有解
-                pitch_error = (
-                    pl.col("pitch").cast(float)
-                    - pitch_er
-                    - pl.col("pitch_right").cast(float)
-                )
-                data = data.with_columns(
-                    [
-                        pl.when(pitch_error > 180)
-                        .then(pitch_error - 360)
-                        .when(pitch_error < -180)
-                        .then(pitch_error + 360)
-                        .otherwise(pitch_error)
-                        .alias(f"{file_name}-俯仰角误差"),
-                        pitch_error.abs().alias("a_b"),
-                    ]
-                )
+                pitch_error = pl.col("pitch").cast(float) - pitch_er - pl.col("pitch_right").cast(float)
+                data = data.with_columns([pl.when(pitch_error > 180).then(pitch_error - 360).when(pitch_error < -180).then(pitch_error + 360).otherwise(pitch_error).alias(f"{file_name}-俯仰角误差"), pitch_error.abs().alias("a_b")])
                 data = data.with_columns(abs(360 - pl.col("a_b")).alias("aa_b"))
-                data = data.with_columns(
-                    pl.min_horizontal(["a_b", "aa_b"]).alias("pitch_err")
-                )
+                data = data.with_columns(pl.min_horizontal(["a_b", "aa_b"]).alias("pitch_err"))
 
                 # # 转化二进制列为普通列
                 # for col_name in data.columns:
@@ -2053,39 +1818,23 @@ class AnalysisReport(QObject):
                 result["pitch_all_precision1"] = round(n[int(n.shape[0] * 0.68)], 3)
                 result["pitch_all_precision2"] = round(n[int(n.shape[0] * 0.95)], 3)
                 result["pitch_all_precision3"] = round(n[int(n.shape[0] * 0.99)], 3)
-                result["pitch_all_precision_rms"] = str(
-                    round(math.sqrt(n.pow(2).mean()), 3)
-                )
+                result["pitch_all_precision_rms"] = str(round(math.sqrt(n.pow(2).mean()), 3))
 
                 # 计算横滚误差
-                pitch_err_df = data.select(
-                    pl.col("dt"), pl.col(f"{file_name}-俯仰角误差")
-                )
+                pitch_err_df = data.select(pl.col("dt"), pl.col(f"{file_name}-俯仰角误差"))
                 if not pitch_err_df.is_empty():
                     df_list.append(pitch_err_df)
 
                 if data_type == 0:
 
                     # 俯仰固定解
-                    n = data.filter(pl.col("quality").cast(float) == 4)[
-                        "pitch_err"
-                    ].sort()
+                    n = data.filter(pl.col("quality").cast(float) == 4)["pitch_err"].sort()
                     if not n.is_empty():
-                        result["pitch_fix_precision0"] = round(
-                            n[int(n.shape[0] * 0.50)], 3
-                        )
-                        result["pitch_fix_precision1"] = round(
-                            n[int(n.shape[0] * 0.68)], 3
-                        )
-                        result["pitch_fix_precision2"] = round(
-                            n[int(n.shape[0] * 0.95)], 3
-                        )
-                        result["pitch_fix_precision3"] = round(
-                            n[int(n.shape[0] * 0.99)], 3
-                        )
-                        result["pitch_fix_precision_rms"] = str(
-                            round(math.sqrt(n.pow(2).mean()), 3)
-                        )
+                        result["pitch_fix_precision0"] = round(n[int(n.shape[0] * 0.50)], 3)
+                        result["pitch_fix_precision1"] = round(n[int(n.shape[0] * 0.68)], 3)
+                        result["pitch_fix_precision2"] = round(n[int(n.shape[0] * 0.95)], 3)
+                        result["pitch_fix_precision3"] = round(n[int(n.shape[0] * 0.99)], 3)
+                        result["pitch_fix_precision_rms"] = str(round(math.sqrt(n.pow(2).mean()), 3))
                     else:
                         result["pitch_fix_precision0"] = "-"
                         result["pitch_fix_precision1"] = "-"
@@ -2094,25 +1843,13 @@ class AnalysisReport(QObject):
                         result["pitch_fix_precision_rms"] = "-"
 
                     # 俯仰失锁精度
-                    n = data.filter(pl.col("quality").cast(float) == 6)[
-                        "pitch_err"
-                    ].sort()
+                    n = data.filter(pl.col("quality").cast(float) == 6)["pitch_err"].sort()
                     if not n.is_empty():
-                        result["pitch_lock_precision0"] = round(
-                            n[int(n.shape[0] * 0.50)], 3
-                        )
-                        result["pitch_lock_precision1"] = round(
-                            n[int(n.shape[0] * 0.68)], 3
-                        )
-                        result["pitch_lock_precision2"] = round(
-                            n[int(n.shape[0] * 0.95)], 3
-                        )
-                        result["pitch_lock_precision3"] = round(
-                            n[int(n.shape[0] * 0.99)], 3
-                        )
-                        result["pitch_lock_precision_rms"] = str(
-                            round(math.sqrt(n.pow(2).mean()), 3)
-                        )
+                        result["pitch_lock_precision0"] = round(n[int(n.shape[0] * 0.50)], 3)
+                        result["pitch_lock_precision1"] = round(n[int(n.shape[0] * 0.68)], 3)
+                        result["pitch_lock_precision2"] = round(n[int(n.shape[0] * 0.95)], 3)
+                        result["pitch_lock_precision3"] = round(n[int(n.shape[0] * 0.99)], 3)
+                        result["pitch_lock_precision_rms"] = str(round(math.sqrt(n.pow(2).mean()), 3))
                     else:
                         result["pitch_lock_precision0"] = "-"
                         result["pitch_lock_precision1"] = "-"
@@ -2134,9 +1871,7 @@ class AnalysisReport(QObject):
                     result["pitch_lock_precision_rms"] = "-"
 
                 else:
-                    raise Exception(
-                        f"当前数据类型为：{data_type} 不支持计算横滚数据,只支持nmea和float类型数据"
-                    )
+                    raise Exception(f"当前数据类型为：{data_type} 不支持计算横滚数据,只支持nmea和float类型数据")
 
             else:
                 result["pitch_all_precision0"] = "-"
@@ -2164,95 +1899,30 @@ class AnalysisReport(QObject):
             print("开始计算pitch、roll、yaw数据!")
             new_join_data = join_data.with_columns(
                 [
-                    (
-                        pl.when(
-                            pl.col("pitch").is_null() | pl.col("pitch_right").is_null()
-                        )
-                        .then(None)
-                        .otherwise(
-                            pl.col("pitch").cast(float)
-                            - pitch_er
-                            - pl.col("pitch_right").cast(float)
-                        )
-                    ).alias("Error_pitch"),
-                    (
-                        pl.when(
-                            pl.col("roll").is_null() | pl.col("roll_right").is_null()
-                        )
-                        .then(None)
-                        .otherwise(
-                            pl.col("roll").cast(float)
-                            - roll_er
-                            - pl.col("roll_right").cast(float)
-                        )
-                    ).alias("Error_roll"),
-                    (
-                        pl.when(pl.col("yaw").is_null() | pl.col("yaw_right").is_null())
-                        .then(None)
-                        .otherwise(
-                            pl.col("yaw").cast(float)
-                            - yaw_er
-                            - pl.col("yaw_right").cast(float)
-                        )
-                    ).alias("Error_yaw"),
+                    (pl.when(pl.col("pitch").is_null() | pl.col("pitch_right").is_null()).then(None).otherwise(pl.col("pitch").cast(float) - pitch_er - pl.col("pitch_right").cast(float))).alias("Error_pitch"),
+                    (pl.when(pl.col("roll").is_null() | pl.col("roll_right").is_null()).then(None).otherwise(pl.col("roll").cast(float) - roll_er - pl.col("roll_right").cast(float))).alias("Error_roll"),
+                    (pl.when(pl.col("yaw").is_null() | pl.col("yaw_right").is_null()).then(None).otherwise(pl.col("yaw").cast(float) - yaw_er - pl.col("yaw_right").cast(float))).alias("Error_yaw"),
                 ]
             )
             new_join_data = new_join_data.with_columns(
                 [
-                    pl.when(pl.col("Error_pitch") > 180)
-                    .then(pl.col("Error_pitch") - 360)
-                    .when(pl.col("Error_pitch") < -180)
-                    .then(pl.col("Error_pitch") + 360)
-                    .otherwise(pl.col("Error_pitch"))
-                    .alias("Error_pitch"),
-                    pl.when(pl.col("Error_roll") > 180)
-                    .then(pl.col("Error_roll") - 360)
-                    .when(pl.col("Error_roll") < -180)
-                    .then(pl.col("Error_roll") + 360)
-                    .otherwise(pl.col("Error_roll"))
-                    .alias("Error_roll"),
-                    pl.when(pl.col("Error_yaw") > 180)
-                    .then(pl.col("Error_yaw") - 360)
-                    .when(pl.col("Error_yaw") < -180)
-                    .then(pl.col("Error_yaw") + 360)
-                    .otherwise(pl.col("Error_yaw"))
-                    .alias("Error_yaw"),
+                    pl.when(pl.col("Error_pitch") > 180).then(pl.col("Error_pitch") - 360).when(pl.col("Error_pitch") < -180).then(pl.col("Error_pitch") + 360).otherwise(pl.col("Error_pitch")).alias("Error_pitch"),
+                    pl.when(pl.col("Error_roll") > 180).then(pl.col("Error_roll") - 360).when(pl.col("Error_roll") < -180).then(pl.col("Error_roll") + 360).otherwise(pl.col("Error_roll")).alias("Error_roll"),
+                    pl.when(pl.col("Error_yaw") > 180).then(pl.col("Error_yaw") - 360).when(pl.col("Error_yaw") < -180).then(pl.col("Error_yaw") + 360).otherwise(pl.col("Error_yaw")).alias("Error_yaw"),
                 ]
             )
             if data_type == 0:
                 time_name = "UTC_time(s)"
-                new_join_data = new_join_data.with_columns(
-                    pl.col("dt")
-                    .map_elements(
-                        lambda x: f"{x.hour:02d}{x.minute:02d}{x.second:02d}.{x.microsecond // 1000:03d}"
-                    )
-                    .alias(time_name)
-                )
+                new_join_data = new_join_data.with_columns(pl.col("dt").map_elements(lambda x: f"{x.hour:02d}{x.minute:02d}{x.second:02d}.{x.microsecond // 1000:03d}").alias(time_name))
             else:
                 time_name = "GPS_Time(s)"
-                new_join_data = new_join_data.with_columns(
-                    pl.col("gpstime").alias(time_name).cast(str)
-                )
+                new_join_data = new_join_data.with_columns(pl.col("gpstime").alias(time_name).cast(str))
 
             print("开始组合水平误差和速度误差数据表！")
             if spd_err_df is not None and not spd_err_df.is_empty():
-                mix_err_df = (
-                    mix_err_df.join(spd_err_df, on="dt", how="outer")
-                    .with_columns(
-                        [
-                            pl.col(f"{file_name}-水平误差").alias("Error_Hor"),
-                            pl.col(f"{file_name}-速度误差").alias("Error_Vel"),
-                        ]
-                    )
-                    .drop("dt_right")
-                )
+                mix_err_df = mix_err_df.join(spd_err_df, on="dt", how="outer").with_columns([pl.col(f"{file_name}-水平误差").alias("Error_Hor"), pl.col(f"{file_name}-速度误差").alias("Error_Vel")]).drop("dt_right")
             else:
-                mix_err_df = mix_err_df.with_columns(
-                    [
-                        pl.col(f"{file_name}-水平误差").alias("Error_Hor"),
-                        pl.lit(None).alias("Error_Vel"),
-                    ]
-                )
+                mix_err_df = mix_err_df.with_columns([pl.col(f"{file_name}-水平误差").alias("Error_Hor"), pl.lit(None).alias("Error_Vel")])
 
             # new_join_data.write_csv(r"C:\Users\15878\Desktop\new_join_data.csv")
             # mix_err_df.write_csv(r"C:\Users\15878\Desktop\mix_err_df.csv")
@@ -2275,10 +1945,7 @@ class AnalysisReport(QObject):
                 pl.col("yaw").cast(float).round(3).alias("UUT_yaw"),
                 pl.col("hei_right").cast(float).round(3).alias("Truth_hei"),
                 pl.col("yaw_right").cast(float).round(3).alias("Truth_yaw"),
-                pl.col(f"{file_name}-高程误差")
-                .cast(float)
-                .round(3)
-                .alias("Error_High"),
+                pl.col(f"{file_name}-高程误差").cast(float).round(3).alias("Error_High"),
                 pl.col("Error_Hor").cast(float).round(3),
                 pl.col("Error_East").cast(float).round(3),
                 pl.col("Error_North").cast(float).round(3),
@@ -2305,19 +1972,7 @@ class AnalysisReport(QObject):
             avg_y = new_join_data["Error_Y"].mean()
 
             # 平均值合成字典
-            avg_dict = {
-                "Error_Hor": avg_hor,
-                "Error_East": avg_east,
-                "Error_North": avg_north,
-                "Error_Up": avg_up,
-                "Error_X": avg_x,
-                "Error_Y": avg_y,
-                "Error_High": avg_hei,
-                "Error_Vel": avg_spd,
-                "Error_yaw": avg_yaw,
-                "Error_roll": avg_roll,
-                "Error_pitch": avg_pitch,
-            }
+            avg_dict = {"Error_Hor": avg_hor, "Error_East": avg_east, "Error_North": avg_north, "Error_Up": avg_up, "Error_X": avg_x, "Error_Y": avg_y, "Error_High": avg_hei, "Error_Vel": avg_spd, "Error_yaw": avg_yaw, "Error_roll": avg_roll, "Error_pitch": avg_pitch}
 
             # 字典转列表
             avg_df = pl.DataFrame([avg_dict]).with_columns(
@@ -2342,22 +1997,16 @@ class AnalysisReport(QObject):
             result_df = pl.concat([new_join_data, avg_df], how="vertical")
             print("开始写入数据表！")
             # 输出列表到文件
-            result_df.write_csv(
-                os.path.join(
-                    os.path.split(config["realfile"])[0], f"{file_name}_err_result.csv"
-                )
-            )
+            result_df.write_csv(os.path.join(os.path.split(config["realfile"])[0], f"{file_name}_err_result.csv"))
 
         print("开始计算失锁表格内的数据！")
         # 计算失锁数据
-        if 4 in report_mode:
+        if 7 in report_mode:  # 修改为失锁计算选项
             AnalysisReport.read_islosing_lock(result, join_data, source)
         return {"source": source, "result": result, "df_list": df_list}
 
     @staticmethod
-    def process_lose_lock_data(
-        flag, time_long, start_time, end_time, df, config, filename
-    ):
+    def process_lose_lock_data(flag, time_long, start_time, end_time, df, config, filename):
         """
         计算失锁数据
         @param flag: 失锁阶段标志
@@ -2386,57 +2035,26 @@ class AnalysisReport(QObject):
             lose_lock["time"] = time_long
 
             # 下移一行
-            lock_dis_df = filter_df.with_columns(
-                pl.col("lat_right").shift(1).alias("lat_right_down"),
-                pl.col("lon_right").shift(1).alias("lon_right_down"),
-                pl.col("alt_right").shift(1).alias("alt_right_down"),
-            )
+            lock_dis_df = filter_df.with_columns(pl.col("lat_right").shift(1).alias("lat_right_down"), pl.col("lon_right").shift(1).alias("lon_right_down"), pl.col("alt_right").shift(1).alias("alt_right_down"))
 
             lock_dis_df = lock_dis_df.filter(pl.col("lat_right_down").is_not_null())
 
             # 计算水平失锁数据
-            lock_dis_after_df = lock_dis_df.with_columns(
-                pl.col("lat_right").cast(float),
-                pl.col("lon_right").cast(float),
-                pl.col("alt_right").cast(float),
-                pl.col("lat_right_down").cast(float),
-                pl.col("lon_right_down").cast(float),
-                pl.col("alt_right_down").cast(float),
-            )[
-                [
-                    "lat_right",
-                    "lon_right",
-                    "alt_right",
-                    "lat_right_down",
-                    "lon_right_down",
-                    "alt_right_down",
-                ]
-            ].map_rows(
-                FunctionGroup.euclidian_distance, return_dtype=pl.Float64
-            )
+            lock_dis_after_df = lock_dis_df.with_columns(pl.col("lat_right").cast(float), pl.col("lon_right").cast(float), pl.col("alt_right").cast(float), pl.col("lat_right_down").cast(float), pl.col("lon_right_down").cast(float), pl.col("alt_right_down").cast(float))[
+                ["lat_right", "lon_right", "alt_right", "lat_right_down", "lon_right_down", "alt_right_down"]
+            ].map_rows(FunctionGroup.euclidian_distance, return_dtype=pl.Float64)
             lose_lock["hoz_dis"] = lock_dis_after_df["map"].sum()
 
             # 计算失锁最大误差
-            lock_er_df = filter_df.with_columns(
-                pl.col("lat").cast(float),
-                pl.col("lon").cast(float),
-                pl.col("alt").cast(float),
-                pl.col("lat_right").cast(float),
-                pl.col("lon_right").cast(float),
-                pl.col("alt_right").cast(float),
-            )[["lat", "lon", "alt", "lat_right", "lon_right", "alt_right"]].map_rows(
+            lock_er_df = filter_df.with_columns(pl.col("lat").cast(float), pl.col("lon").cast(float), pl.col("alt").cast(float), pl.col("lat_right").cast(float), pl.col("lon_right").cast(float), pl.col("alt_right").cast(float))[["lat", "lon", "alt", "lat_right", "lon_right", "alt_right"]].map_rows(
                 FunctionGroup.euclidian_distance, return_dtype=pl.Float64
             )
             lose_lock["hoz_err"] = lock_er_df["map"].max()
 
             # 检查hoz_err是否为None，避免除零错误和round错误
             if lose_lock["hoz_err"] is not None and lose_lock["hoz_dis"] != 0:
-                lose_lock["hor_per"] = round(
-                    lose_lock["hoz_err"] / lose_lock["hoz_dis"] * 100, 3
-                )
-                lose_lock["hor_err_rms"] = round(
-                    math.sqrt(lock_er_df["map"].pow(2).mean()), 3
-                )
+                lose_lock["hor_per"] = round(lose_lock["hoz_err"] / lose_lock["hoz_dis"] * 100, 3)
+                lose_lock["hor_err_rms"] = round(math.sqrt(lock_er_df["map"].pow(2).mean()), 3)
             else:
                 lose_lock["hor_per"] = "-"
                 lose_lock["hor_err_rms"] = "-"
@@ -2444,26 +2062,15 @@ class AnalysisReport(QObject):
                     lose_lock["hoz_err"] = "-"
 
             # 计算速度失锁数据
-            filter_spd = filter_df.filter(
-                (pl.col("spd").is_not_null())
-                & (pl.col("spd_right").is_not_null())
-                & (pl.col("spd").cast(str) != "")
-                & (pl.col("spd_right").cast(str) != "")
-            )
+            filter_spd = filter_df.filter((pl.col("spd").is_not_null()) & (pl.col("spd_right").is_not_null()) & (pl.col("spd").cast(str) != "") & (pl.col("spd_right").cast(str) != ""))
             if not filter_spd.is_empty():
-                filter_spd = filter_spd.with_columns(
-                    abs(
-                        pl.col("spd").cast(float) - pl.col("spd_right").cast(float)
-                    ).alias("difference4")
-                )
+                filter_spd = filter_spd.with_columns(abs(pl.col("spd").cast(float) - pl.col("spd_right").cast(float)).alias("difference4"))
 
                 # 检查max值是否为None
                 max_spd_diff = filter_spd["difference4"].max()
                 if max_spd_diff is not None:
                     lose_lock["spd_err"] = round(max_spd_diff, 3)
-                    lose_lock["spd_rms"] = str(
-                        round(math.sqrt(filter_spd["difference4"].pow(2).mean()), 3)
-                    )
+                    lose_lock["spd_rms"] = str(round(math.sqrt(filter_spd["difference4"].pow(2).mean()), 3))
                 else:
                     lose_lock["spd_err"] = "-"
                     lose_lock["spd_rms"] = "-"
@@ -2478,51 +2085,28 @@ class AnalysisReport(QObject):
             # lose_lock['hei_err_rms'] = round(math.sqrt(filter_df.with_columns(abs(pl.col('alt').cast(float) - pl.col('alt_right').cast(float)).alias('difference2'))['difference2'].pow(2).mean()), 3)
 
             # 计算航向失锁数据
-            filter_yaw = filter_df.filter(
-                (pl.col("yaw").is_not_null())
-                & (pl.col("yaw_right").is_not_null())
-                & (pl.col("yaw").cast(str) != "")
-                & (pl.col("yaw_right").cast(str) != "")
-            )
+            filter_yaw = filter_df.filter((pl.col("yaw").is_not_null()) & (pl.col("yaw_right").is_not_null()) & (pl.col("yaw").cast(str) != "") & (pl.col("yaw_right").cast(str) != ""))
             if not filter_yaw.is_empty():
                 try:
                     if truth_data_type == 0 and test_data_type == 0:
-                        filter_yaw = filter_yaw.filter(
-                            pl.col("spd_right").cast(float) > speed
-                        )
+                        filter_yaw = filter_yaw.filter(pl.col("spd_right").cast(float) > speed)
                         if filter_yaw.is_empty():
-                            raise ValueError(
-                                f"你的真值数据中，没有速度大于{speed}m/s 的数据，这会导致纯卫导情况下的heading失锁数据计算不正确！"
-                            )
+                            raise ValueError(f"你的真值数据中，没有速度大于{speed}m/s 的数据，这会导致纯卫导情况下的heading失锁数据计算不正确！")
 
                 except:
-                    print(
-                        f"在真值筛选速度数据时为空，没有速度大于{speed}m/s 的数据，请检查真值内的速度数据是否正确！"
-                    )
+                    print(f"在真值筛选速度数据时为空，没有速度大于{speed}m/s 的数据，请检查真值内的速度数据是否正确！")
 
                 # 检查filter_yaw是否为空，避免后续计算出错
                 if not filter_yaw.is_empty():
-                    filter_yaw = filter_yaw.with_columns(
-                        abs(
-                            pl.col("yaw").cast(float)
-                            - yaw_er
-                            - pl.col("yaw_right").cast(float)
-                        ).alias("difference3")
-                    )
-                    filter_yaw = filter_yaw.with_columns(
-                        abs(360 - pl.col("difference3")).alias("difference4")
-                    )
-                    yaw_difference = filter_yaw[
-                        ["difference3", "difference4"]
-                    ].min_horizontal()
+                    filter_yaw = filter_yaw.with_columns(abs(pl.col("yaw").cast(float) - yaw_er - pl.col("yaw_right").cast(float)).alias("difference3"))
+                    filter_yaw = filter_yaw.with_columns(abs(360 - pl.col("difference3")).alias("difference4"))
+                    yaw_difference = filter_yaw[["difference3", "difference4"]].min_horizontal()
 
                     # 检查yaw_difference.max()是否为None
                     max_yaw_diff = yaw_difference.max()
                     if max_yaw_diff is not None:
                         lose_lock["yaw_err"] = round(max_yaw_diff, 3)
-                        lose_lock["yaw_rms"] = str(
-                            round(math.sqrt(yaw_difference.pow(2).mean()), 3)
-                        )
+                        lose_lock["yaw_rms"] = str(round(math.sqrt(yaw_difference.pow(2).mean()), 3))
                     else:
                         lose_lock["yaw_err"] = "-"
                         lose_lock["yaw_rms"] = "-"
@@ -2534,34 +2118,17 @@ class AnalysisReport(QObject):
                 lose_lock["yaw_rms"] = "-"
 
             # 计算横滚角失锁数据
-            filter_roll = filter_df.filter(
-                (pl.col("roll").is_not_null())
-                & (pl.col("roll_right").is_not_null())
-                & (pl.col("roll").cast(str) != "")
-                & (pl.col("roll_right").cast(str) != "")
-            )
+            filter_roll = filter_df.filter((pl.col("roll").is_not_null()) & (pl.col("roll_right").is_not_null()) & (pl.col("roll").cast(str) != "") & (pl.col("roll_right").cast(str) != ""))
             if not filter_roll.is_empty():
-                filter_roll = filter_roll.with_columns(
-                    abs(
-                        pl.col("roll").cast(float)
-                        - roll_er
-                        - pl.col("roll_right").cast(float)
-                    ).alias("difference5")
-                )
-                filter_roll = filter_roll.with_columns(
-                    abs(360 - pl.col("difference5")).alias("difference6")
-                )
-                roll_difference = filter_roll[
-                    ["difference5", "difference6"]
-                ].min_horizontal()
+                filter_roll = filter_roll.with_columns(abs(pl.col("roll").cast(float) - roll_er - pl.col("roll_right").cast(float)).alias("difference5"))
+                filter_roll = filter_roll.with_columns(abs(360 - pl.col("difference5")).alias("difference6"))
+                roll_difference = filter_roll[["difference5", "difference6"]].min_horizontal()
 
                 # 检查roll_difference.max()是否为None
                 max_roll_diff = roll_difference.max()
                 if max_roll_diff is not None:
                     lose_lock["roll_err"] = round(max_roll_diff, 3)
-                    lose_lock["roll_rms"] = str(
-                        round(math.sqrt(roll_difference.pow(2).mean()), 3)
-                    )
+                    lose_lock["roll_rms"] = str(round(math.sqrt(roll_difference.pow(2).mean()), 3))
                 else:
                     lose_lock["roll_err"] = "-"
                     lose_lock["roll_rms"] = "-"
@@ -2570,34 +2137,17 @@ class AnalysisReport(QObject):
                 lose_lock["roll_rms"] = "-"
 
             # 计算俯仰角失锁数据
-            filter_pitch = filter_df.filter(
-                (pl.col("pitch").is_not_null())
-                & (pl.col("pitch_right").is_not_null())
-                & (pl.col("pitch").cast(str) != "")
-                & (pl.col("pitch_right").cast(str) != "")
-            )
+            filter_pitch = filter_df.filter((pl.col("pitch").is_not_null()) & (pl.col("pitch_right").is_not_null()) & (pl.col("pitch").cast(str) != "") & (pl.col("pitch_right").cast(str) != ""))
             if not filter_pitch.is_empty():
-                filter_pitch = filter_pitch.with_columns(
-                    abs(
-                        pl.col("pitch").cast(float)
-                        - pitch_er
-                        - pl.col("pitch_right").cast(float)
-                    ).alias("difference6")
-                )
-                filter_pitch = filter_pitch.with_columns(
-                    abs(360 - pl.col("difference6")).alias("difference7")
-                )
-                pitch_difference = filter_pitch[
-                    ["difference6", "difference7"]
-                ].min_horizontal()
+                filter_pitch = filter_pitch.with_columns(abs(pl.col("pitch").cast(float) - pitch_er - pl.col("pitch_right").cast(float)).alias("difference6"))
+                filter_pitch = filter_pitch.with_columns(abs(360 - pl.col("difference6")).alias("difference7"))
+                pitch_difference = filter_pitch[["difference6", "difference7"]].min_horizontal()
 
                 # 检查pitch_difference.max()是否为None
                 max_pitch_diff = pitch_difference.max()
                 if max_pitch_diff is not None:
                     lose_lock["pitch_err"] = round(max_pitch_diff, 3)
-                    lose_lock["pitch_rms"] = str(
-                        round(math.sqrt(pitch_difference.pow(2).mean()), 3)
-                    )
+                    lose_lock["pitch_rms"] = str(round(math.sqrt(pitch_difference.pow(2).mean()), 3))
                 else:
                     lose_lock["pitch_err"] = "-"
                     lose_lock["pitch_rms"] = "-"
@@ -2606,6 +2156,40 @@ class AnalysisReport(QObject):
                 lose_lock["pitch_rms"] = "-"
 
         return lose_lock
+
+    @staticmethod
+    def calculate_convergence_time(lose_lock_end_time, df, filename):
+        """
+        计算收敛时间：从失锁结束到恢复固定解(quality=4)所经历的时间
+        @param lose_lock_end_time: 失锁结束时间
+        @param df: 数据表
+        @param filename: 文件名
+        @return: 收敛时间(秒)，如果没有恢复到固定解则返回-1
+        """
+        try:
+            # 过滤失锁结束时间之后的数据
+            after_lose_lock_df = df.filter(pl.col("dt") > lose_lock_end_time)
+
+            if after_lose_lock_df.is_empty():
+                return -1  # 失锁后没有更多数据
+
+            # 查找第一个quality=4的记录
+            fixed_solution_df = after_lose_lock_df.filter(pl.col("quality") == "4")
+
+            if fixed_solution_df.is_empty():
+                return -1  # 失锁后没有恢复到固定解
+
+            # 获取第一个固定解的时间
+            first_fixed_time = fixed_solution_df["dt"][0]
+
+            # 计算收敛时间（秒）
+            convergence_time = (first_fixed_time - lose_lock_end_time).total_seconds()
+
+            return round(convergence_time, 2)
+
+        except Exception as e:
+            print(f"计算收敛时间时出错: {e}")
+            return -1
 
     @staticmethod
     def read_islosing_lock(result, df, filename):
@@ -2643,13 +2227,7 @@ class AnalysisReport(QObject):
                         end_time = row["dt"]
                         duration = (end_time - current_start_time).total_seconds()
                         if duration >= 10:
-                            segments.append(
-                                {
-                                    "start_time": current_start_time,
-                                    "end_time": end_time,
-                                    "duration": duration,
-                                }
-                            )
+                            segments.append({"start_time": current_start_time, "end_time": end_time, "duration": duration})
                     previous_value = current_value
 
             # 第一个点是6，最后一个点不是6
@@ -2667,13 +2245,7 @@ class AnalysisReport(QObject):
                         end_time = row["dt"]
                         duration = (end_time - current_start_time).total_seconds()
                         if duration >= 10:
-                            segments.append(
-                                {
-                                    "start_time": current_start_time,
-                                    "end_time": end_time,
-                                    "duration": duration,
-                                }
-                            )
+                            segments.append({"start_time": current_start_time, "end_time": end_time, "duration": duration})
                     previous_value = current_value
 
             elif df["quality"][0] != "6" and df["quality"][-1] == "6":
@@ -2691,25 +2263,13 @@ class AnalysisReport(QObject):
                         end_time = row["dt"]
                         duration = (end_time - current_start_time).total_seconds()
                         if duration >= 10:
-                            segments.append(
-                                {
-                                    "start_time": current_start_time,
-                                    "end_time": end_time,
-                                    "duration": duration,
-                                }
-                            )
+                            segments.append({"start_time": current_start_time, "end_time": end_time, "duration": duration})
                     previous_value = current_value
                 if previous_value == "6":
                     end_time = df["dt"][-1]
                     duration = (end_time - current_start_time).total_seconds()
                     if duration >= 10:
-                        segments.append(
-                            {
-                                "start_time": current_start_time,
-                                "end_time": end_time,
-                                "duration": duration,
-                            }
-                        )
+                        segments.append({"start_time": current_start_time, "end_time": end_time, "duration": duration})
 
             elif df["quality"][0] == "6" and df["quality"][-1] == "6":
                 # print('4************************************************')
@@ -2719,13 +2279,7 @@ class AnalysisReport(QObject):
                     end_time = df["dt"][-1]
                     duration = (end_time - start_time).total_seconds()
                     if duration >= 10:
-                        segments.append(
-                            {
-                                "start_time": start_time,
-                                "end_time": end_time,
-                                "duration": duration,
-                            }
-                        )
+                        segments.append({"start_time": start_time, "end_time": end_time, "duration": duration})
                 else:
                     # print('4-2************************************************')
                     for row in df.to_dicts():
@@ -2740,46 +2294,39 @@ class AnalysisReport(QObject):
                             end_time = row["dt"]
                             duration = (end_time - current_start_time).total_seconds()
                             if duration >= 10:
-                                segments.append(
-                                    {
-                                        "start_time": current_start_time,
-                                        "end_time": end_time,
-                                        "duration": duration,
-                                    }
-                                )
+                                segments.append({"start_time": current_start_time, "end_time": end_time, "duration": duration})
                         previous_value = current_value
                     if previous_value == "6":
                         end_time = df["dt"][-1]
                         duration = (end_time - current_start_time).total_seconds()
                         if duration >= 10:
-                            segments.append(
-                                {
-                                    "start_time": current_start_time,
-                                    "end_time": end_time,
-                                    "duration": duration,
-                                }
-                            )
+                            segments.append({"start_time": current_start_time, "end_time": end_time, "duration": duration})
 
         # print(segments)
         lose_list = []
+        convergence_list = []  # 新增收敛时间列表
         # 判断是否有失锁数据
         if len(segments) > 0:
             flag = 1
             # 开始计算失锁数据
             for segment in segments:
                 start_time = segment["start_time"]
+                end_time = segment["end_time"]
+
+                # 计算收敛时间（从失锁结束到恢复固定解的时间）
+                convergence_time = AnalysisReport.calculate_convergence_time(end_time, df, filename)
+
+                convergence_data = {"file_name": filename, "lose_lock_segment": flag, "lose_lock_start": start_time, "lose_lock_end": end_time, "lose_lock_duration": segment["duration"], "convergence_time": convergence_time}
+                convergence_list.append(convergence_data)
+
                 end_time_10s = segment["start_time"] + datetime.timedelta(seconds=10)
-                lose_lock_10 = AnalysisReport.process_lose_lock_data(
-                    f"{flag}", "10", start_time, end_time_10s, df, config, filename
-                )
+                lose_lock_10 = AnalysisReport.process_lose_lock_data(f"{flag}", "10", start_time, end_time_10s, df, config, filename)
                 if lose_lock_10:
                     lose_list.append(lose_lock_10)
 
                 if segment["duration"] >= 30:
                     end_time_30s = start_time + datetime.timedelta(seconds=30)
-                    lose_lock_30 = AnalysisReport.process_lose_lock_data(
-                        f"{flag}", "30", start_time, end_time_30s, df, config, filename
-                    )
+                    lose_lock_30 = AnalysisReport.process_lose_lock_data(f"{flag}", "30", start_time, end_time_30s, df, config, filename)
                 else:
                     lose_lock_30 = {}
                 if lose_lock_30:
@@ -2787,9 +2334,7 @@ class AnalysisReport(QObject):
 
                 if segment["duration"] >= 60:
                     end_time_60s = start_time + datetime.timedelta(seconds=60)
-                    lose_lock_60 = AnalysisReport.process_lose_lock_data(
-                        f"{flag}", "60", start_time, end_time_60s, df, config, filename
-                    )
+                    lose_lock_60 = AnalysisReport.process_lose_lock_data(f"{flag}", "60", start_time, end_time_60s, df, config, filename)
                 else:
                     lose_lock_60 = {}
                 if lose_lock_60:
@@ -2799,6 +2344,7 @@ class AnalysisReport(QObject):
                     flag += 1
 
         result["realse_data"] = lose_list
+        result["convergence_data"] = convergence_list  # 添加收敛时间数据
 
     def to_xlsx(self):
         """
@@ -2819,14 +2365,18 @@ class AnalysisReport(QObject):
             self.mode4(self.result, wb)
         if 6 in report_mode:  # 新增浮点精度模式
             self.float_precision_mode(self.result, wb)
-        self.dr_lock_to(self.result, wb)
-        wb.remove(wb.worksheets[0])
-        file = os.path.join(
-            os.path.split(self.config["realfile"])[0],
-            f"{report_name}-{route_name}.xlsx",
-        )
+        if 7 in report_mode:  # 失锁计算模式
+            self.dr_lock_to(self.result, wb)
+
+        # 添加收敛时间表格
+        if 7 in report_mode and self.all_convergence_data:  # 只有选择失锁计算且有数据时才生成
+            self.convergence_time_sheet(wb)
+
+        if len(wb.worksheets) > 1:
+            wb.remove(wb.worksheets[0])
+
+        file = os.path.join(os.path.split(self.config["realfile"])[0], f"{report_name}-{route_name}.xlsx")
         wb.save(file)
-        print(file)
         return file
 
     # 差分龄期与精度统计1
@@ -2838,43 +2388,22 @@ class AnalysisReport(QObject):
         @return:
         """
         # 模式一
-        thin_border = Border(
-            left=Side(style="thin"),
-            right=Side(style="thin"),
-            top=Side(style="thin"),
-            bottom=Side(style="thin"),
-        )
+        thin_border = Border(left=Side(style="thin"), right=Side(style="thin"), top=Side(style="thin"), bottom=Side(style="thin"))
         center_alignment = Alignment(horizontal="center", vertical="center")
-        fill = PatternFill(
-            start_color="BDD7EE", end_color="BDD7EE", fill_type="solid"
-        )  # 这里是绿色背景
+        fill = PatternFill(start_color="BDD7EE", end_color="BDD7EE", fill_type="solid")  # 这里是绿色背景
         sheet = wb.create_sheet(title="差分龄期与精度统计(模式一)")
         srow = 1
         col = 1
 
         # 表1>>>表头
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-            "固定率(%)",
-            "浮点率(%)",
-            "伪距率(%)",
-            "单点率(%)",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点", "固定率(%)", "浮点率(%)", "伪距率(%)", "单点率(%)"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -2888,9 +2417,7 @@ class AnalysisReport(QObject):
         c.alignment = center_alignment
         c.border = thin_border
         c.font = equal_spacing_font
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 3
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 3)
         c.fill = fill
         c.alignment = center_alignment
         c.border = thin_border
@@ -2917,23 +2444,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                print("服务为：", enri)
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                print("设备为：", device)
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
                 print("挂载点为：", mountp)
             else:
                 dic = fileds.groupdict()
@@ -2942,18 +2457,10 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
-            self.result_date = datetime.datetime.strptime(
-                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).date()
-            self.result_start_time = datetime.datetime.strptime(
-                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).time()
-            self.result_end_time = datetime.datetime.strptime(
-                data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).time()
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
+            self.result_date = datetime.datetime.strptime(data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f").date()
+            self.result_start_time = datetime.datetime.strptime(data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f").time()
+            self.result_end_time = datetime.datetime.strptime(data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f").time()
 
             # 获取各个表格的值
             headers = [
@@ -2983,33 +2490,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表2>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -3023,9 +2518,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "水平固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -3035,9 +2528,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "水平所有解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -3045,18 +2536,7 @@ class AnalysisReport(QObject):
         col -= 5
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -3076,21 +2556,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -3098,9 +2568,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
             headers = [
                 data.get("route"),
                 self.result_date,
@@ -3130,33 +2598,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表3>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -3170,9 +2626,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "高程固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -3182,9 +2636,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "高程所有解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -3192,18 +2644,7 @@ class AnalysisReport(QObject):
         col -= 5
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -3223,21 +2664,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -3245,9 +2676,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -3278,33 +2707,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表4>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -3318,9 +2735,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "水平相同历元固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -3330,9 +2745,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 2):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "水平固定错误率(%)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 1
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 1)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -3342,26 +2755,14 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 2):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "固定历元数")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 1
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 1)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
         col -= 7
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "相同固定",
-            "总固定",
-            "相同固定",
-            "总固定",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "相同固定", "总固定", "相同固定", "总固定"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -3381,21 +2782,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -3403,9 +2794,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
             headers = [
                 data.get("route"),
                 self.result_date,
@@ -3434,33 +2823,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表5>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -3474,9 +2851,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "高程相同历元固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -3488,9 +2863,7 @@ class AnalysisReport(QObject):
         c = sheet.cell(srow, col, "高程固定错误率(%)")
         sheet.column_dimensions[sheet.cell(srow, col).column_letter].width = 12
         sheet.column_dimensions[sheet.cell(srow, col + 1).column_letter].width = 12
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 1
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 1)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -3500,26 +2873,14 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 2):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "固定历元数")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 1
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 1)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
         col -= 7
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "相同固定",
-            "总固定",
-            "相同固定",
-            "总固定",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "相同固定", "总固定", "相同固定", "总固定"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -3539,21 +2900,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -3561,9 +2912,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
             headers = [
                 data.get("route"),
                 self.result_date,
@@ -3592,52 +2941,29 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
     # 模式二
     def mode2(self, datas, wb):
-        thin_border = Border(
-            left=Side(style="thin"),
-            right=Side(style="thin"),
-            top=Side(style="thin"),
-            bottom=Side(style="thin"),
-        )
+        thin_border = Border(left=Side(style="thin"), right=Side(style="thin"), top=Side(style="thin"), bottom=Side(style="thin"))
         center_alignment = Alignment(horizontal="center", vertical="center")
-        fill = PatternFill(
-            start_color="BDD7EE", end_color="BDD7EE", fill_type="solid"
-        )  # 这里是绿色背景
+        fill = PatternFill(start_color="BDD7EE", end_color="BDD7EE", fill_type="solid")  # 这里是绿色背景
         sheet = wb.create_sheet(title="差分龄期与精度统计(模式二)")
 
         srow = 1
         col = 1
 
         # 表1>>>表头
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-            "固定率(%)",
-            "浮点率(%)",
-            "伪距率(%)",
-            "单点率(%)",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点", "固定率(%)", "浮点率(%)", "伪距率(%)", "单点率(%)"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -3651,9 +2977,7 @@ class AnalysisReport(QObject):
         c.alignment = center_alignment
         c.border = thin_border
         c.font = equal_spacing_font
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 3
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 3)
         c.fill = fill
         c.alignment = center_alignment
         c.border = thin_border
@@ -3680,21 +3004,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -3702,18 +3016,10 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 获取各个表格的值
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
-            self.result_date = datetime.datetime.strptime(
-                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).date()
-            self.result_start_time = datetime.datetime.strptime(
-                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).time()
-            self.result_end_time = datetime.datetime.strptime(
-                data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).time()
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
+            self.result_date = datetime.datetime.strptime(data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f").date()
+            self.result_start_time = datetime.datetime.strptime(data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f").time()
+            self.result_end_time = datetime.datetime.strptime(data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f").time()
             headers = [
                 data.get("route"),
                 self.result_date,
@@ -3741,33 +3047,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表2>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -3781,9 +3075,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "水平固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -3793,9 +3085,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "水平所有解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -3803,18 +3093,7 @@ class AnalysisReport(QObject):
         col -= 5
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -3834,21 +3113,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -3856,9 +3125,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -3889,33 +3156,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表3>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -3929,9 +3184,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "高程固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -3941,9 +3194,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "高程所有解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -3951,18 +3202,7 @@ class AnalysisReport(QObject):
         col -= 5
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -3982,21 +3222,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -4004,9 +3234,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -4037,33 +3265,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表4>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -4077,9 +3293,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "速度固定解精度(m/s)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -4089,9 +3303,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "速度所有解精度(m/s)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -4099,18 +3311,7 @@ class AnalysisReport(QObject):
         col -= 5
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -4130,21 +3331,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -4152,9 +3343,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -4185,33 +3374,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表5>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -4225,9 +3402,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "航向固定解精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -4237,9 +3412,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "航向所有解精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -4247,18 +3420,7 @@ class AnalysisReport(QObject):
         col -= 5
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -4278,21 +3440,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -4300,9 +3452,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -4333,51 +3483,28 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
     # 模式三
     def mode3(self, datas, wb):
-        thin_border = Border(
-            left=Side(style="thin"),
-            right=Side(style="thin"),
-            top=Side(style="thin"),
-            bottom=Side(style="thin"),
-        )
+        thin_border = Border(left=Side(style="thin"), right=Side(style="thin"), top=Side(style="thin"), bottom=Side(style="thin"))
         center_alignment = Alignment(horizontal="center", vertical="center")
-        fill = PatternFill(
-            start_color="BDD7EE", end_color="BDD7EE", fill_type="solid"
-        )  # 这里是绿色背景
+        fill = PatternFill(start_color="BDD7EE", end_color="BDD7EE", fill_type="solid")  # 这里是绿色背景
         sheet = wb.create_sheet(title="差分龄期与精度统计(模式三)")
         srow = 1
         col = 1
 
         # 表1>>>表头
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-            "固定率(%)",
-            "浮点率(%)",
-            "伪距率(%)",
-            "单点率(%)",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点", "固定率(%)", "浮点率(%)", "伪距率(%)", "单点率(%)"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -4391,9 +3518,7 @@ class AnalysisReport(QObject):
         c.alignment = center_alignment
         c.border = thin_border
         c.font = equal_spacing_font
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 3
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 3)
         c.fill = fill
         c.alignment = center_alignment
         c.border = thin_border
@@ -4421,21 +3546,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -4443,18 +3558,10 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
-            self.result_date = datetime.datetime.strptime(
-                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).date()
-            self.result_start_time = datetime.datetime.strptime(
-                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).time()
-            self.result_end_time = datetime.datetime.strptime(
-                data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).time()
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
+            self.result_date = datetime.datetime.strptime(data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f").date()
+            self.result_start_time = datetime.datetime.strptime(data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f").time()
+            self.result_end_time = datetime.datetime.strptime(data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f").time()
 
             # 获取各个表格的值
             headers = [
@@ -4484,33 +3591,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表2>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -4524,9 +3619,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "水平固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -4536,9 +3629,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "水平所有解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -4546,18 +3637,7 @@ class AnalysisReport(QObject):
         col -= 5
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -4577,21 +3657,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -4599,9 +3669,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -4632,33 +3700,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表3>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -4672,9 +3728,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "高程固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -4684,9 +3738,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "高程所有解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -4694,18 +3746,7 @@ class AnalysisReport(QObject):
         col -= 5
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -4725,21 +3766,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -4747,9 +3778,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -4780,33 +3809,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表4>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -4820,9 +3837,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "速度固定解精度(m/s)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -4832,9 +3847,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "速度所有解精度(m/s)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -4842,18 +3855,7 @@ class AnalysisReport(QObject):
         col -= 5
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -4873,21 +3875,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -4895,9 +3887,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -4928,33 +3918,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表5>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -4968,9 +3946,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "航向固定解精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -4980,9 +3956,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "航向所有解精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -4990,18 +3964,7 @@ class AnalysisReport(QObject):
         col -= 5
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -5021,21 +3984,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -5043,9 +3996,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -5076,33 +4027,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表6>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -5116,9 +4055,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "横向固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -5128,27 +4065,14 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "横向所有解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
 
         col -= 5
         srow += 1
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -5168,21 +4092,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -5190,9 +4104,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -5223,33 +4135,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表7>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -5263,9 +4163,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "纵向固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -5275,27 +4173,14 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "纵向所有解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
 
         col -= 5
         srow += 1
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -5315,21 +4200,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -5337,9 +4212,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -5370,51 +4243,28 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
     # 模式四
     def mode4(self, datas, wb):
-        thin_border = Border(
-            left=Side(style="thin"),
-            right=Side(style="thin"),
-            top=Side(style="thin"),
-            bottom=Side(style="thin"),
-        )
+        thin_border = Border(left=Side(style="thin"), right=Side(style="thin"), top=Side(style="thin"), bottom=Side(style="thin"))
         center_alignment = Alignment(horizontal="center", vertical="center")
-        fill = PatternFill(
-            start_color="BDD7EE", end_color="BDD7EE", fill_type="solid"
-        )  # 这里是绿色背景
+        fill = PatternFill(start_color="BDD7EE", end_color="BDD7EE", fill_type="solid")  # 这里是绿色背景
         sheet = wb.create_sheet(title="差分龄期与精度统计(模式四)")
 
         # 表1>>>表头
         srow = 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-            "固定率(%)",
-            "浮点率(%)",
-            "伪距率(%)",
-            "单点率(%)",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点", "固定率(%)", "浮点率(%)", "伪距率(%)", "单点率(%)"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -5428,9 +4278,7 @@ class AnalysisReport(QObject):
         c.alignment = center_alignment
         c.border = thin_border
         c.font = equal_spacing_font
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 3
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 3)
         c.fill = fill
         c.alignment = center_alignment
         c.border = thin_border
@@ -5457,21 +4305,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -5479,18 +4317,10 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
-            self.result_date = datetime.datetime.strptime(
-                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).date()
-            self.result_start_time = datetime.datetime.strptime(
-                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).time()
-            self.result_end_time = datetime.datetime.strptime(
-                data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).time()
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
+            self.result_date = datetime.datetime.strptime(data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f").date()
+            self.result_start_time = datetime.datetime.strptime(data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f").time()
+            self.result_end_time = datetime.datetime.strptime(data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f").time()
 
             # 获取各个表格的值
             headers = [
@@ -5520,33 +4350,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表2>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -5560,9 +4378,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "水平固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -5572,9 +4388,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "水平所有解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -5584,9 +4398,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "水平失锁精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -5595,23 +4407,7 @@ class AnalysisReport(QObject):
         col -= 15
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -5631,21 +4427,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -5653,9 +4439,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -5691,33 +4475,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表3>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -5731,9 +4503,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "高程固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -5743,9 +4513,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "高程所有解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -5755,9 +4523,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "高程失锁精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -5766,23 +4532,7 @@ class AnalysisReport(QObject):
         col -= 15
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -5802,21 +4552,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -5824,9 +4564,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -5862,33 +4600,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表4>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -5902,9 +4628,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "速度固定解精度(m/s)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -5914,9 +4638,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "速度所有解精度(m/s)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -5926,9 +4648,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "速度失锁精度(m/s)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -5937,23 +4657,7 @@ class AnalysisReport(QObject):
         col -= 15
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -5973,21 +4677,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -5995,9 +4689,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -6033,33 +4725,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表5>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -6073,9 +4753,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "航向固定解精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6085,9 +4763,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "航向所有解精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6097,9 +4773,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "航向失锁精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6108,23 +4782,7 @@ class AnalysisReport(QObject):
         col -= 15
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -6144,21 +4802,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -6166,9 +4814,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -6204,33 +4850,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表6>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -6244,9 +4878,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "横向固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6256,9 +4888,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "横向所有解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6268,9 +4898,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "横向失锁精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6279,23 +4907,7 @@ class AnalysisReport(QObject):
         col -= 15
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -6315,21 +4927,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -6337,9 +4939,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -6375,33 +4975,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表7>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -6415,9 +5003,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "纵向固定解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6427,9 +5013,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "纵向所有解精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6439,9 +5023,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "纵向失锁精度(m)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6450,23 +5032,7 @@ class AnalysisReport(QObject):
         col -= 15
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -6486,21 +5052,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -6508,9 +5064,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -6546,33 +5100,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表8>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -6586,9 +5128,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "俯仰角固定解精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6598,9 +5138,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "俯仰角所有解精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6610,9 +5148,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "俯仰角失锁精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6621,23 +5157,7 @@ class AnalysisReport(QObject):
         col -= 15
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -6657,21 +5177,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -6679,9 +5189,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -6717,33 +5225,21 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
         # 表9>>>表头
         srow += 1
         col = 1
-        headers = [
-            "路线",
-            "日期",
-            "开始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-        ]
+        headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
             c.font = equal_spacing_font
-            sheet.merge_cells(
-                start_row=srow, start_column=col, end_row=srow + 1, end_column=col
-            )
+            sheet.merge_cells(start_row=srow, start_column=col, end_row=srow + 1, end_column=col)
             c.fill = fill
             c.alignment = center_alignment
             c.border = thin_border
@@ -6757,9 +5253,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "横滚角固定解精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6769,9 +5263,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "横滚角所有解精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6781,9 +5273,7 @@ class AnalysisReport(QObject):
             for col_index in range(col, col + 4):
                 sheet.cell(row, col_index).border = thin_border
         c = sheet.cell(srow, col, "横滚角失锁精度(°)")
-        sheet.merge_cells(
-            start_row=srow, start_column=col, end_row=srow, end_column=col + 4
-        )
+        sheet.merge_cells(start_row=srow, start_column=col, end_row=srow, end_column=col + 4)
         c.fill = fill
         c.alignment = center_alignment
         c.font = equal_spacing_font
@@ -6791,23 +5281,7 @@ class AnalysisReport(QObject):
         col -= 15
         srow += 1
 
-        headers = [
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-            "50%",
-            "1δ(68%)",
-            "2δ(95%)",
-            "3δ(99%)",
-            "RMS",
-        ]
+        headers = ["50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS", "50%", "1δ(68%)", "2δ(95%)", "3δ(99%)", "RMS"]
         for header in headers:
             c = sheet.cell(srow, col, header)
             c.fill = fill
@@ -6827,21 +5301,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -6849,9 +5313,7 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             headers = [
                 data.get("route"),
@@ -6887,9 +5349,7 @@ class AnalysisReport(QObject):
             srow += 1
         for xi in range(1, 5):
             try:
-                sheet.merge_cells(
-                    start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi
-                )
+                sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
             except:
                 pass
 
@@ -6898,7 +5358,7 @@ class AnalysisReport(QObject):
         浮点精度模式 - 专门统计浮点解精度（11个表格）
         表1: 基本信息和浮点率
         表2: 水平浮点解精度
-        表3: 高程浮点解精度  
+        表3: 高程浮点解精度
         表4: 速度浮点解精度
         表5: 航向浮点解精度
         表6: 横向浮点解精度
@@ -6911,40 +5371,23 @@ class AnalysisReport(QObject):
         @param wb:
         @return:
         """
-        thin_border = Border(
-            left=Side(style="thin"),
-            right=Side(style="thin"),
-            top=Side(style="thin"),
-            bottom=Side(style="thin"),
-        )
+        thin_border = Border(left=Side(style="thin"), right=Side(style="thin"), top=Side(style="thin"), bottom=Side(style="thin"))
         center_alignment = Alignment(horizontal="center", vertical="center")
-        fill = PatternFill(
-            start_color="BDD7EE", end_color="BDD7EE", fill_type="solid"
-        )  # 蓝色背景，与模式四保持一致
+        fill = PatternFill(start_color="BDD7EE", end_color="BDD7EE", fill_type="solid")  # 蓝色背景，与模式四保持一致
         sheet = wb.create_sheet(title="浮点解精度统计")
 
         # 通用的表头创建函数
         def create_table_header(start_row, title, precision_columns=5):
             """创建表格头部"""
             col = 1
-            headers = [
-                "路线",
-                "日期", 
-                "开始时间(UTC)",
-                "结束时间(UTC)",
-                "服务",
-                "测试设备",
-                "挂载点",
-            ]
+            headers = ["路线", "日期", "开始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点"]
             for header in headers:
                 c = sheet.cell(start_row, col, header)
                 c.fill = fill
                 c.alignment = center_alignment
                 c.border = thin_border
                 c.font = equal_spacing_font
-                sheet.merge_cells(
-                    start_row=start_row, start_column=col, end_row=start_row + 1, end_column=col
-                )
+                sheet.merge_cells(start_row=start_row, start_column=col, end_row=start_row + 1, end_column=col)
                 col += 1
 
             # 如果有精度列，创建合并的标题
@@ -6954,9 +5397,7 @@ class AnalysisReport(QObject):
                     for col_index in range(col, col + precision_columns):
                         sheet.cell(row, col_index).border = thin_border
                 c = sheet.cell(start_row, col, title)
-                sheet.merge_cells(
-                    start_row=start_row, start_column=col, end_row=start_row, end_column=col + precision_columns - 1
-                )
+                sheet.merge_cells(start_row=start_row, start_column=col, end_row=start_row, end_column=col + precision_columns - 1)
                 c.fill = fill
                 c.alignment = center_alignment
                 c.font = equal_spacing_font
@@ -6972,7 +5413,7 @@ class AnalysisReport(QObject):
                     precision_headers = ["水平错误率", "高程错误率"]
                 elif precision_columns == 1:  # 单个值
                     precision_headers = [title.split("(")[0]]  # 去掉单位部分
-                
+
                 for header in precision_headers:
                     c = sheet.cell(start_row, col, header)
                     c.fill = fill
@@ -6980,7 +5421,7 @@ class AnalysisReport(QObject):
                     c.border = thin_border
                     c.font = equal_spacing_font
                     col += 1
-            
+
             return start_row + 1
 
         # 通用的数据填充函数
@@ -6992,21 +5433,11 @@ class AnalysisReport(QObject):
                 fileds = spl1.match(os.path.split(fname)[-1])
                 if fileds is None:
                     enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                    enri = (
-                        enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                    )
-                    device_match = re.search(
-                        device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                    )
+                    enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                    device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                     device = device_match.group()[1:-1] if device_match else ""
-                    mountp_match = re.search(
-                        mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                    )
-                    mountp = (
-                        mountp_match.group(1) + mountp_match.group(2)
-                        if mountp_match
-                        else ""
-                    )
+                    mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                    mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
                 else:
                     dic = fileds.groupdict()
                     enri = dic.get("enri", "")
@@ -7014,36 +5445,20 @@ class AnalysisReport(QObject):
                     device = dic.get("device", "")
 
                 # 查找关键字并设置 xfill
-                xfill = next(
-                    (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-                )
-                
+                xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
+
                 # 设置时间信息
-                self.result_date = datetime.datetime.strptime(
-                    data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-                ).date()
-                self.result_start_time = datetime.datetime.strptime(
-                    data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-                ).time()
-                self.result_end_time = datetime.datetime.strptime(
-                    data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f"
-                ).time()
+                self.result_date = datetime.datetime.strptime(data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f").date()
+                self.result_start_time = datetime.datetime.strptime(data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f").time()
+                self.result_end_time = datetime.datetime.strptime(data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f").time()
 
                 # 构建数据行
-                headers = [
-                    data.get("route"),
-                    self.result_date,
-                    self.result_start_time,
-                    self.result_end_time,
-                    enri,
-                    device,
-                    mountp,
-                ]
-                
+                headers = [data.get("route"), self.result_date, self.result_start_time, self.result_end_time, enri, device, mountp]
+
                 # 添加数据字段
                 for field in data_fields:
                     headers.append(data.get(field))
-                
+
                 for index in range(len(headers)):
                     c = sheet.cell(start_row, index + 1, headers[index])
                     if index >= 4:  # 从第5列开始设置颜色，前四列保持无色
@@ -7051,7 +5466,7 @@ class AnalysisReport(QObject):
                     c.alignment = center_alignment
                     c.border = thin_border
                     c.font = spacing_font
-                    
+
                     # 如果是错误率列且值大于10%，使用红色字体
                     if index >= 7 and headers[index] != "-":
                         try:
@@ -7060,70 +5475,68 @@ class AnalysisReport(QObject):
                         except:
                             pass
                 start_row += 1
-            
+
             # 合并单元格
             for xi in range(1, 5):
                 try:
-                    sheet.merge_cells(
-                        start_row=tr, start_column=xi, end_row=start_row - 1, end_column=xi
-                    )
+                    sheet.merge_cells(start_row=tr, start_column=xi, end_row=start_row - 1, end_column=xi)
                 except:
                     pass
-            
+
             return start_row
 
         # 创建11个表格
         srow = 1
-        
+
         # 表1: 基本信息和浮点率
         srow = create_table_header(srow, "浮点率(%)", 1)
         srow = fill_table_data(srow, ["float_rate"])
-        
-        # 表2: 水平浮点解精度  
+
+        # 表2: 水平浮点解精度
         srow += 1
         srow = create_table_header(srow, "水平浮点解精度(m)", 5)
         srow = fill_table_data(srow, ["same_hfloat_precision0", "same_hfloat_precision1", "same_hfloat_precision2", "same_hfloat_precision3", "same_hfloat_precision_rms"])
-        
+
         # 表3: 高程浮点解精度
         srow += 1
         srow = create_table_header(srow, "高程浮点解精度(m)", 5)
         srow = fill_table_data(srow, ["same_vfloat_precision0", "same_vfloat_precision1", "same_vfloat_precision2", "same_vfloat_precision3", "same_vfloat_precision_rms"])
-        
+
         # 表4: 速度浮点解精度
         srow += 1
         srow = create_table_header(srow, "速度浮点解精度(m/s)", 5)
         srow = fill_table_data(srow, ["speed_float_precision0", "speed_float_precision1", "speed_float_precision2", "speed_float_precision3", "speed_float_precision_rms"])
-        
+
         # 表5: 航向浮点解精度
         srow += 1
         srow = create_table_header(srow, "航向浮点解精度(°)", 5)
         srow = fill_table_data(srow, ["heading_float_precision0", "heading_float_precision1", "heading_float_precision2", "heading_float_precision3", "heading_float_precision_rms"])
-        
+
         # 表6: 横向浮点解精度
         srow += 1
         srow = create_table_header(srow, "横向浮点解精度(m)", 5)
         srow = fill_table_data(srow, ["lateral_float_precision0", "lateral_float_precision1", "lateral_float_precision2", "lateral_float_precision3", "lateral_float_precision_rms"])
-        
+
         # 表7: 纵向浮点解精度
         srow += 1
         srow = create_table_header(srow, "纵向浮点解精度(m)", 5)
         srow = fill_table_data(srow, ["longitudinal_float_precision0", "longitudinal_float_precision1", "longitudinal_float_precision2", "longitudinal_float_precision3", "longitudinal_float_precision_rms"])
-        
+
         # 表8: 俯仰浮点解精度
         srow += 1
         srow = create_table_header(srow, "俯仰浮点解精度(°)", 5)
         srow = fill_table_data(srow, ["pitch_float_precision0", "pitch_float_precision1", "pitch_float_precision2", "pitch_float_precision3", "pitch_float_precision_rms"])
-        
+
         # 表9: 横滚浮点解精度
         srow += 1
         srow = create_table_header(srow, "横滚浮点解精度(°)", 5)
         srow = fill_table_data(srow, ["roll_float_precision0", "roll_float_precision1", "roll_float_precision2", "roll_float_precision3", "roll_float_precision_rms"])
-        
+
         # 表10: 水平相同历元浮点解精度
         srow += 1
         srow = create_table_header(srow, "水平相同历元浮点解精度(m)", 6)
         srow = fill_table_data(srow, ["float_same_time_col_numbers", "same_hfloat_precision0", "same_hfloat_precision1", "same_hfloat_precision2", "same_hfloat_precision3", "same_hfloat_precision_rms"])
-        
+
         # 表11: 高程相同历元浮点解精度
         srow += 1
         srow = create_table_header(srow, "高程相同历元浮点解精度(m)", 6)
@@ -7148,36 +5561,13 @@ class AnalysisReport(QObject):
         """
         @:这个是失锁统计表格
         """
-        thin_border = Border(
-            left=Side(style="thin"),
-            right=Side(style="thin"),
-            top=Side(style="thin"),
-            bottom=Side(style="thin"),
-        )
+        thin_border = Border(left=Side(style="thin"), right=Side(style="thin"), top=Side(style="thin"), bottom=Side(style="thin"))
         center_alignment = Alignment(horizontal="center", vertical="center")
-        fill = PatternFill(
-            start_color="BDD7EE", end_color="BDD7EE", fill_type="solid"
-        )  # 这里是绿色背景
+        fill = PatternFill(start_color="BDD7EE", end_color="BDD7EE", fill_type="solid")  # 这里是绿色背景
         sheet = wb.create_sheet(title="DR失锁精度统计")
         srow = 1
         col = 1
-        header_cells = [
-            "路线",
-            "日期",
-            "起始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-            "失锁区间",
-            "失锁时长(s)",
-            "水平失锁距离(m)",
-            "水平失锁误差Max(m)",
-            "水平误差百分比(%)",
-            "水平失锁误差RMS(m)",
-            "水平速度误差Max(m/s)",
-            "水平速度误差RMS(m/s)",
-        ]
+        header_cells = ["路线", "日期", "起始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点", "失锁区间", "失锁时长(s)", "水平失锁距离(m)", "水平失锁误差Max(m)", "水平误差百分比(%)", "水平失锁误差RMS(m)", "水平速度误差Max(m/s)", "水平速度误差RMS(m/s)"]
         for header in header_cells:
             c = sheet.cell(row=srow, column=col, value=header)
             c.fill = fill
@@ -7192,21 +5582,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -7214,29 +5594,13 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
-            self.result_date = datetime.datetime.strptime(
-                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).date()
-            self.result_start_time = datetime.datetime.strptime(
-                data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).time()
-            self.result_end_time = datetime.datetime.strptime(
-                data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f"
-            ).time()
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
+            self.result_date = datetime.datetime.strptime(data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f").date()
+            self.result_start_time = datetime.datetime.strptime(data.get("start_time"), "%Y-%m-%d %H:%M:%S.%f").time()
+            self.result_end_time = datetime.datetime.strptime(data.get("end_time"), "%Y-%m-%d %H:%M:%S.%f").time()
 
             # 填写数据
-            headers = [
-                data.get("route"),
-                self.result_date,
-                self.result_start_time,
-                self.result_end_time,
-                enri,
-                device,
-                mountp,
-            ]
+            headers = [data.get("route"), self.result_date, self.result_start_time, self.result_end_time, enri, device, mountp]
             for index in range(len(headers)):
                 c = sheet.cell(srow, index + 1, headers[index])
                 c.alignment = center_alignment
@@ -7246,16 +5610,7 @@ class AnalysisReport(QObject):
             tr = srow
             if data.get("realse_data"):
                 for rn in data.get("realse_data", []):
-                    headers = [
-                        f'第{rn.get("flag")}个失锁区间',
-                        rn.get("time"),
-                        rn.get("hoz_dis"),
-                        rn.get("hoz_err"),
-                        rn.get("hor_per"),
-                        rn.get("hor_err_rms"),
-                        rn.get("spd_err"),
-                        rn.get("spd_rms"),
-                    ]
+                    headers = [f'第{rn.get("flag")}个失锁区间', rn.get("time"), rn.get("hoz_dis"), rn.get("hoz_err"), rn.get("hor_per"), rn.get("hor_err_rms"), rn.get("spd_err"), rn.get("spd_rms")]
                     for index in range(len(headers)):
                         c = sheet.cell(srow, index + 8, headers[index])
                         c.fill = xfill
@@ -7266,32 +5621,13 @@ class AnalysisReport(QObject):
 
                 for xi in range(1, 8):
                     try:
-                        sheet.merge_cells(
-                            start_row=tr,
-                            start_column=xi,
-                            end_row=srow - 1,
-                            end_column=xi,
-                        )
+                        sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
                     except:
                         pass
             else:
-                headers = [
-                    "该设备在统计的时间段内无失锁数据！",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                ]
+                headers = ["该设备在统计的时间段内无失锁数据！", "", "", "", "", "", "", ""]
                 # 合并列并填充数据
-                sheet.merge_cells(
-                    start_row=srow,
-                    start_column=8,
-                    end_row=srow,
-                    end_column=8 + len(headers) - 1,
-                )
+                sheet.merge_cells(start_row=srow, start_column=8, end_row=srow, end_column=8 + len(headers) - 1)
 
                 # 获取合并后的单元格
                 merged_cell = sheet.cell(row=srow, column=8, value=headers[0])
@@ -7308,23 +5644,7 @@ class AnalysisReport(QObject):
 
         # 第二个表----表头
         col = 1
-        header_cells = [
-            "路线",
-            "日期",
-            "起始时间(UTC)",
-            "结束时间(UTC)",
-            "服务",
-            "测试设备",
-            "挂载点",
-            "失锁区间",
-            "失锁时长(s)",
-            "航向误差Max(°)",
-            "航向误差RMS(°)",
-            "横滚角误差Max(°)",
-            "横滚角误差RMS(°)",
-            "俯仰角误差Max(°)",
-            "俯仰角误差RMS(°)",
-        ]
+        header_cells = ["路线", "日期", "起始时间(UTC)", "结束时间(UTC)", "服务", "测试设备", "挂载点", "失锁区间", "失锁时长(s)", "航向误差Max(°)", "航向误差RMS(°)", "横滚角误差Max(°)", "横滚角误差RMS(°)", "俯仰角误差Max(°)", "俯仰角误差RMS(°)"]
         for header in header_cells:
             c = sheet.cell(row=srow, column=col, value=header)
             c.fill = fill
@@ -7340,21 +5660,11 @@ class AnalysisReport(QObject):
             fileds = spl1.match(os.path.split(fname)[-1])
             if fileds is None:
                 enri_match = re.search(enri_pattern, os.path.split(fname)[-1])
-                enri = (
-                    enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
-                )
-                device_match = re.search(
-                    device_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
+                enri = enri_match.group()[1:-1] if enri_match else os.path.split(fname)[-1]
+                device_match = re.search(device_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 device = device_match.group()[1:-1] if device_match else ""
-                mountp_match = re.search(
-                    mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE
-                )
-                mountp = (
-                    mountp_match.group(1) + mountp_match.group(2)
-                    if mountp_match
-                    else ""
-                )
+                mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
+                mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -7362,20 +5672,10 @@ class AnalysisReport(QObject):
                 device = dic.get("device", "")
 
             # 查找关键字并设置 xfill
-            xfill = next(
-                (color_mapping[key] for key in color_mapping if key in enri), colors[4]
-            )
+            xfill = next((color_mapping[key] for key in color_mapping if key in enri), colors[4])
 
             # 填写数据
-            headers = [
-                data.get("route"),
-                self.result_date,
-                self.result_start_time,
-                self.result_end_time,
-                enri,
-                device,
-                mountp,
-            ]
+            headers = [data.get("route"), self.result_date, self.result_start_time, self.result_end_time, enri, device, mountp]
             for index in range(len(headers)):
                 c = sheet.cell(srow, index + 1, headers[index])
                 c.alignment = center_alignment
@@ -7385,16 +5685,7 @@ class AnalysisReport(QObject):
             tr = srow
             if data.get("realse_data"):
                 for rn in data.get("realse_data"):
-                    headers = [
-                        f'第{rn.get("flag")}个失锁区间',
-                        rn.get("time"),
-                        rn.get("yaw_err"),
-                        rn.get("yaw_rms"),
-                        rn.get("roll_err"),
-                        rn.get("roll_rms"),
-                        rn.get("pitch_err"),
-                        rn.get("pitch_rms"),
-                    ]
+                    headers = [f'第{rn.get("flag")}个失锁区间', rn.get("time"), rn.get("yaw_err"), rn.get("yaw_rms"), rn.get("roll_err"), rn.get("roll_rms"), rn.get("pitch_err"), rn.get("pitch_rms")]
                     for index in range(len(headers)):
                         c = sheet.cell(srow, index + 8, headers[index])
                         c.fill = xfill
@@ -7405,32 +5696,13 @@ class AnalysisReport(QObject):
 
                 for xi in range(1, 8):
                     try:
-                        sheet.merge_cells(
-                            start_row=tr,
-                            start_column=xi,
-                            end_row=srow - 1,
-                            end_column=xi,
-                        )
+                        sheet.merge_cells(start_row=tr, start_column=xi, end_row=srow - 1, end_column=xi)
                     except:
                         pass
             else:
-                headers = [
-                    "该设备在统计的时间段内无失锁数据！",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                ]
+                headers = ["该设备在统计的时间段内无失锁数据！", "", "", "", "", "", "", ""]
                 # 合并列并填充数据
-                sheet.merge_cells(
-                    start_row=srow,
-                    start_column=8,
-                    end_row=srow,
-                    end_column=8 + len(headers) - 1,
-                )
+                sheet.merge_cells(start_row=srow, start_column=8, end_row=srow, end_column=8 + len(headers) - 1)
 
                 # 获取合并后的单元格
                 merged_cell = sheet.cell(row=srow, column=8, value=headers[0])
@@ -7452,6 +5724,13 @@ class AnalysisReport(QObject):
         """
         with Pool(os.cpu_count() // 2) as pool:
             fs = pool.map(self.__class__.computation_process, self.dests)
+
+        # 收集所有文件的收敛时间数据
+        print("开始收集收敛时间数据！")
+        for result_dict in fs:
+            result = result_dict["result"]
+            if "convergence_data" in result and result["convergence_data"]:
+                self.all_convergence_data.extend(result["convergence_data"])
 
         # 画图
         print("开始画图！")
@@ -7487,30 +5766,19 @@ class AnalysisReport(QObject):
 
                     print("开始画单个数据图像......")
                     # 添加图形到 grouped_figs
-                    fig = AnalysisReport.plot_scatter(
-                        joined_df,
-                        "时间",
-                        err_name,
-                        units,
-                        "dt",
-                        joined_df.columns[1:],
-                        index,
-                    )
+                    fig = AnalysisReport.plot_scatter(joined_df, "时间", err_name, units, "dt", joined_df.columns[1:], index)
                     grouped_figs[err_name].add_traces(fig.data)  # 添加所有 trace
                     grouped_figs[err_name].update_layout(fig.layout)  # 更新布局
 
             # 保存每种误差的图形到单独的 HTML 文件
             print("开始组合多个数据图像！")
             for err_name, fig in grouped_figs.items():
-                with open(
-                    os.path.join(
-                        os.path.split(self.config["realfile"])[0], f"{err_name}.html"
-                    ),
-                    "w",
-                ) as f:
+                with open(os.path.join(os.path.split(self.config["realfile"])[0], f"{err_name}.html"), "w") as f:
                     f.write(fig.to_html(full_html=False, include_plotlyjs="cdn"))
 
         print("计算完成！！！")
+        # 将计算结果存储到实例变量中，供批量处理使用
+        self.dests = fs
         return fs
 
     @staticmethod
@@ -7523,14 +5791,7 @@ class AnalysisReport(QObject):
         error_col -- 误差列的名称
         """
         # 选择颜色
-        plotly_colors = (
-            px.colors.qualitative.Plotly
-            + px.colors.qualitative.Set1
-            + px.colors.qualitative.Set2
-            + px.colors.qualitative.Set3
-            + px.colors.qualitative.Pastel1
-            + px.colors.qualitative.Pastel2
-        )
+        plotly_colors = px.colors.qualitative.Plotly + px.colors.qualitative.Set1 + px.colors.qualitative.Set2 + px.colors.qualitative.Set3 + px.colors.qualitative.Pastel1 + px.colors.qualitative.Pastel2
         line_color = plotly_colors[color_index % len(plotly_colors)]
 
         # 获取行数
@@ -7551,23 +5812,9 @@ class AnalysisReport(QObject):
         # 设置画图的种类
         title = f"{x_name}-{y_name}"
         if y_name == "定位状态":
-            fig = px.scatter(
-                df,
-                x=time_col,
-                y=error_col,
-                color_discrete_sequence=[line_color],
-                title=title,
-                render_mode="webgl",
-            )
+            fig = px.scatter(df, x=time_col, y=error_col, color_discrete_sequence=[line_color], title=title, render_mode="webgl")
         else:
-            fig = px.line(
-                df,
-                x=time_col,
-                y=error_col,
-                color_discrete_sequence=[line_color],
-                title=title,
-                render_mode="webgl",
-            )
+            fig = px.line(df, x=time_col, y=error_col, color_discrete_sequence=[line_color], title=title, render_mode="webgl")
 
         if y_name == "定位状态":
             fig.update_traces(marker=dict(size=6, symbol="circle"))
@@ -7579,12 +5826,8 @@ class AnalysisReport(QObject):
 
         # 设置图表内的格式
         fig.update_layout(
-            xaxis=dict(
-                showline=True, linewidth=2, linecolor="black", mirror=True
-            ),  # 封闭X轴
-            yaxis=dict(
-                showline=True, linewidth=2, linecolor="black", mirror=True
-            ),  # 封闭Y轴
+            xaxis=dict(showline=True, linewidth=2, linecolor="black", mirror=True),  # 封闭X轴
+            yaxis=dict(showline=True, linewidth=2, linecolor="black", mirror=True, fixedrange=False),  # 封闭Y轴，允许纵坐标缩放
             xaxis_title=f"{x_name}(s)",
             yaxis_title=f"{y_name}{units}",
             xaxis_rangeslider_visible=True,
@@ -7594,18 +5837,7 @@ class AnalysisReport(QObject):
         )
 
         # 更新网格线样式，只显示横向网格线
-        fig.update_xaxes(
-            showgrid=False,  # 关闭纵向网格线
-            title_font=dict(size=14, color="black"),  # X 轴标题样式
-            showline=True,
-            linewidth=2,
-            linecolor="black",  # 轴线条为黑色
-            rangeslider=dict(
-                visible=True,  # 启用时间拉条
-                bgcolor="lightgray",  # 将时间拉条背景色设置为灰色
-                thickness=0.05,
-            ),
-        )
+        fig.update_xaxes(showgrid=False, title_font=dict(size=14, color="black"), showline=True, linewidth=2, linecolor="black", rangeslider=dict(visible=True, bgcolor="lightgray", thickness=0.05))  # 关闭纵向网格线  # X 轴标题样式  # 轴线条为黑色  # 启用时间拉条  # 将时间拉条背景色设置为灰色
 
         if y_name == "定位状态":
             fig.update_yaxes(
@@ -7619,6 +5851,7 @@ class AnalysisReport(QObject):
                 tickmode="array",
                 tickvals=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9],  # 设置 Y 轴刻度值
                 range=[0, 9],
+                fixedrange=False,  # 允许Y轴缩放
             )
         else:
             fig.update_yaxes(
@@ -7632,6 +5865,7 @@ class AnalysisReport(QObject):
                 showline=True,
                 linewidth=2,
                 linecolor="black",  # 轴线条为黑色
+                fixedrange=False,  # 允许Y轴缩放
             )
         return fig  # 返回生成的图形
 
@@ -7646,12 +5880,7 @@ class AnalysisReport(QObject):
         date_str = date.strftime("%Y-%m-%d")
         gpstime = float(gpstime_str)
         s = datetime.timedelta(seconds=gpstime - 18)
-        m = (
-            s.seconds // 3600,
-            s.seconds % 3600 // 60,
-            s.seconds % 60,
-            s.microseconds // 1000,
-        )
+        m = (s.seconds // 3600, s.seconds % 3600 // 60, s.seconds % 60, s.microseconds // 1000)
         dt_obj = f"{date_str} {m[0]:02}{m[1]:02}{m[2]:02}.{m[3]:03}"
         dt_obj = datetime.datetime.strptime(dt_obj, "%Y-%m-%d %H%M%S.%f")
         return dt_obj
@@ -7673,9 +5902,7 @@ class AnalysisReport(QObject):
         rmc_list = []
 
         # 先匹配RT的特殊GGA
-        rtmatches = re.compile(
-            rb"\$RTGGA,[\w,.-]*?\*\w+|\$RTRMC,[\w,.-]*?\*\w+"
-        ).findall(content)
+        rtmatches = re.compile(rb"\$RTGGA,[\w,.-]*?\*\w+|\$RTRMC,[\w,.-]*?\*\w+").findall(content)
 
         # 如果特殊的RTGGA存在，则继续提取和替换
         if rtmatches:
@@ -7684,59 +5911,29 @@ class AnalysisReport(QObject):
         else:
             # 匹配正常的GGA和RMC
             # print('未匹配到特殊格式GGA')
-            gga_rmc_match = (
-                b"\r\n".join(
-                    re.compile(
-                        rb"\$?\w{2}GGA,[\w,.-]*?\*\w+|\$?\w{2}RMC,[\w,.-]*?\*\w+"
-                    ).findall(content)
-                )
-                + b"\r\n"
-            )
+            gga_rmc_match = b"\r\n".join(re.compile(rb"\$?\w{2}GGA,[\w,.-]*?\*\w+|\$?\w{2}RMC,[\w,.-]*?\*\w+").findall(content)) + b"\r\n"
 
         dratt_match = re.compile(rb"\$DRATT[^\r\n]*").findall(content)
         gga_rmc_match_io = BytesIO(gga_rmc_match)
-        nmr = NMEAReader(
-            gga_rmc_match_io,
-            validate=2,
-            nmeaonly=False,
-            quitonerror=1,
-            errorhandler=AnalysisReport.errorhandler,
-        )
+        nmr = NMEAReader(gga_rmc_match_io, validate=2, nmeaonly=False, quitonerror=1, errorhandler=AnalysisReport.errorhandler)
         for raw, msg in nmr:
             try:
-                if (
-                    msg is None
-                    or (not hasattr(msg, "time"))
-                    or (not isinstance(msg.time, datetime.time))
-                ):
+                if msg is None or (not hasattr(msg, "time")) or (not isinstance(msg.time, datetime.time)):
                     continue
                 if msg.msgID == "GGA":
+                    # time.sleep(1)
+                    # print(msg)
                     if msg.lat != "" and msg.lon != "" and msg.quality != "":
                         ggatime = msg.time
                         lat = msg.lat
                         lon = msg.lon
-                        alt = (float(msg.alt) if msg.alt not in [None, ""] else 0) + (
-                            float(msg.sep) if msg.sep not in [None, ""] else 0
-                        )
+                        alt = (float(msg.alt) if msg.alt not in [None, ""] else 0) + (float(msg.sep) if msg.sep not in [None, ""] else 0)
                         quality = msg.quality
                         diffage = msg.diffAge
                         numSV = msg.numSV
-                        gga_list.append(
-                            (
-                                ggatime,
-                                str(lat),
-                                str(lon),
-                                str(msg.alt),
-                                str(alt),
-                                str(quality),
-                                str(diffage),
-                                str(numSV),
-                            )
-                        )
+                        gga_list.append((ggatime, str(lat), str(lon), str(msg.alt), str(alt), str(quality), str(diffage), str(numSV)))
                 if msg.msgID == "RMC":
-                    if isinstance(msg.date, datetime.date) and isinstance(
-                        msg.time, datetime.time
-                    ):
+                    if isinstance(msg.date, datetime.date) and isinstance(msg.time, datetime.time):
                         # if msg.date != left_time.date():
                         #     left_time = left_time.replace(year=msg.date.year, month=msg.date.month, day=msg.date.day)
                         rmctime = msg.time
@@ -7756,155 +5953,45 @@ class AnalysisReport(QObject):
                         pitch = None
                         roll = None
                         dv = None
-                        rmc_list.append(
-                            (
-                                rmctime,
-                                str(spd),
-                                str(cog),
-                                str(pitch),
-                                str(roll),
-                                str(yaw),
-                                str(ev),
-                                str(nv),
-                                str(dv),
-                            )
-                        )
+                        rmc_list.append((rmctime, str(spd), str(cog), str(pitch), str(roll), str(yaw), str(ev), str(nv), str(dv)))
             except Exception:
                 print("GGA发现异常", msg)
-
         if len(gga_list):
-            gga_df = pl.DataFrame(
-                gga_list,
-                schema=[
-                    "time",
-                    "lat",
-                    "lon",
-                    "hei",
-                    "alt",
-                    "quality",
-                    "diffage",
-                    "numSV",
-                ],
-                orient="row",
-            )
+            gga_df = pl.DataFrame(gga_list, schema=["time", "lat", "lon", "hei", "alt", "quality", "diffage", "numSV"], orient="row")
         if len(rmc_list):
-            rmc_df = pl.DataFrame(
-                rmc_list,
-                schema=["time", "spd", "cog", "pitch", "roll", "yaw", "ev", "nv", "dv"],
-                orient="row",
-            )
+            rmc_df = pl.DataFrame(rmc_list, schema=["time", "spd", "cog", "pitch", "roll", "yaw", "ev", "nv", "dv"], orient="row")
         if dratt_match:
             dr_data = b"\n".join(dratt_match)
-            dr_df = pl.read_csv(
-                dr_data,
-                has_header=False,
-                new_columns=[
-                    "col0",
-                    "time",
-                    "pitch",
-                    "roll",
-                    "yaw",
-                    "ev",
-                    "nv",
-                    "dv",
-                    "col8",
-                ],
-                dtypes={"time": pl.Utf8},
-                ignore_errors=True,
-            ).drop("col0", "col8")
-            dr_df = dr_df.filter(pl.col("time").cast(float) > 0).with_columns(
-                pl.col("time")
-                .str.strptime(pl.Time, "%H%M%S%.f", strict=False)
-                .alias("time")
-            )
+            dr_df = pl.read_csv(dr_data, has_header=False, new_columns=["col0", "time", "pitch", "roll", "yaw", "ev", "nv", "dv", "col8"], dtypes={"time": pl.Utf8}, ignore_errors=True, truncate_ragged_lines=True).drop("col0", "col8")
+            dr_df = dr_df.filter(pl.col("time").cast(pl.Float64, strict=False).is_not_null())
+            dr_df = dr_df.with_columns(pl.col("time").str.strptime(pl.Time, "%H%M%S%.f", strict=False).alias("time"))
 
         # 开始补齐数据,合表
         if gga_df is not None and rmc_df is not None and dr_df is not None:
             mix_df = gga_df.join(rmc_df, on="time", how="left")
-            mix_df = mix_df.drop("pitch", "roll", "yaw", "ev", "nv", "dv").join(
-                dr_df, on="time", how="left"
-            )
+            mix_df = mix_df.drop("pitch", "roll", "yaw", "ev", "nv", "dv").join(dr_df, on="time", how="left")
         elif gga_df is not None and rmc_df is not None and dr_df is None:
             mix_df = gga_df.join(rmc_df, on="time", how="left")
         elif gga_df is not None and rmc_df is None and dr_df is None:
-            mix_df = gga_df.with_columns(
-                pl.lit(None).alias("spd"),
-                pl.lit(None).alias("cog"),
-                pl.lit(None).alias("pitch"),
-                pl.lit(None).alias("roll"),
-                pl.lit(None).alias("yaw"),
-                pl.lit(None).alias("ev"),
-                pl.lit(None).alias("nv"),
-                pl.lit(None).alias("dv"),
-            )
+            mix_df = gga_df.with_columns(pl.lit(None).alias("spd"), pl.lit(None).alias("cog"), pl.lit(None).alias("pitch"), pl.lit(None).alias("roll"), pl.lit(None).alias("yaw"), pl.lit(None).alias("ev"), pl.lit(None).alias("nv"), pl.lit(None).alias("dv"))
         elif gga_df is not None and rmc_df is None and dr_df is not None:
-            mix_df = gga_df.join(dr_df, on="time", how="left").with_columns(
-                pl.lit(None).alias("spd"), pl.lit(None).alias("cog")
-            )
+            mix_df = gga_df.join(dr_df, on="time", how="left").with_columns(pl.lit(None).alias("spd"), pl.lit(None).alias("cog"))
         elif gga_df is None and rmc_df is not None and dr_df is not None:
-            mix_df = rmc_df.join(dr_df, on="time", how="left").with_columns(
-                pl.lit(None).alias("lat"),
-                pl.lit(None).alias("lon"),
-                pl.lit(None).alias("hei"),
-                pl.lit(None).alias("alt"),
-                pl.lit(None).alias("quality"),
-                pl.lit(None).alias("diffage"),
-                pl.lit(None).alias("numSV"),
-            )
+            mix_df = rmc_df.join(dr_df, on="time", how="left").with_columns(pl.lit(None).alias("lat"), pl.lit(None).alias("lon"), pl.lit(None).alias("hei"), pl.lit(None).alias("alt"), pl.lit(None).alias("quality"), pl.lit(None).alias("diffage"), pl.lit(None).alias("numSV"))
         elif gga_df is None and rmc_df is not None and dr_df is None:
-            mix_df = rmc_df.with_columns(
-                pl.lit(None).alias("lat"),
-                pl.lit(None).alias("lon"),
-                pl.lit(None).alias("hei"),
-                pl.lit(None).alias("alt"),
-                pl.lit(None).alias("quality"),
-                pl.lit(None).alias("diffage"),
-                pl.lit(None).alias("numSV"),
-            )
+            mix_df = rmc_df.with_columns(pl.lit(None).alias("lat"), pl.lit(None).alias("lon"), pl.lit(None).alias("hei"), pl.lit(None).alias("alt"), pl.lit(None).alias("quality"), pl.lit(None).alias("diffage"), pl.lit(None).alias("numSV"))
         elif gga_df is None and rmc_df is None and dr_df is not None:
-            mix_df = dr_df.with_columns(
-                pl.lit(None).alias("lat"),
-                pl.lit(None).alias("lon"),
-                pl.lit(None).alias("hei"),
-                pl.lit(None).alias("alt"),
-                pl.lit(None).alias("quality"),
-                pl.lit(None).alias("diffage"),
-                pl.lit(None).alias("numSV"),
-                pl.lit(None).alias("spd"),
-                pl.lit(None).alias("cog"),
-            )
+            mix_df = dr_df.with_columns(pl.lit(None).alias("lat"), pl.lit(None).alias("lon"), pl.lit(None).alias("hei"), pl.lit(None).alias("alt"), pl.lit(None).alias("quality"), pl.lit(None).alias("diffage"), pl.lit(None).alias("numSV"), pl.lit(None).alias("spd"), pl.lit(None).alias("cog"))
         else:
             raise Exception("文件内没有NMEA数据，请检查！")
-
         # 对总表进行处理
-        mix_df = mix_df.with_columns(
-            (
-                left_time.strftime("%Y-%m-%d")
-                + " "
-                + pl.col("time").map_elements(lambda x: x.strftime("%H:%M:%S.%f"))
-            ).alias("dt")
-        )
-        mix_df = mix_df.with_columns(
-            pl.col("dt")
-            .map_elements(
-                lambda x: datetime.datetime.strptime(str(x), "%Y-%m-%d %H:%M:%S.%f"),
-                return_dtype=pl.Datetime,
-            )
-            .alias("dt"),
-            pl.lit(None).alias("gpstime"),
-        )
+        mix_df = mix_df.with_columns((left_time.strftime("%Y-%m-%d") + " " + pl.col("time").map_elements(lambda x: x.strftime("%H:%M:%S.%f"))).alias("dt"))
+        mix_df = mix_df.with_columns(pl.col("dt").map_elements(lambda x: datetime.datetime.strptime(str(x), "%Y-%m-%d %H:%M:%S.%f"), return_dtype=pl.Datetime).alias("dt"), pl.lit(None).alias("gpstime"))
         # 获取3678行代码开始，读取数据时为str(None),非时间类型的列
         non_temporal_columns = ["spd", "cog", "pitch", "roll", "yaw", "ev", "nv", "dv"]
         # 替换数据
-        mix_df = mix_df.with_columns(
-            [
-                pl.when(pl.col(column).cast(pl.Utf8) == "None")
-                .then(None)
-                .otherwise(pl.col(column))
-                .alias(column)
-                for column in non_temporal_columns
-            ]
-        )
+        mix_df = mix_df.with_columns([pl.when(pl.col(column).cast(pl.Utf8) == "None").then(None).otherwise(pl.col(column)).alias(column) for column in non_temporal_columns])
+        # mix_df.write_csv(r"C:\Users\15878\Desktop\mix_df.csv")
         return mix_df
 
     @staticmethod
@@ -7914,9 +6001,7 @@ class AnalysisReport(QObject):
         def get_file_chunks(file, file_size, counts):
             chunk_size = file_size // counts
             chunks = []
-            with mmap.mmap(
-                file.fileno(), length=0, access=mmap.ACCESS_READ
-            ) as mmapped_file:
+            with mmap.mmap(file.fileno(), length=0, access=mmap.ACCESS_READ) as mmapped_file:
                 for i in range(counts):
                     start = i * chunk_size
                     end = None if i == counts - 1 else (i + 1) * chunk_size
@@ -7952,108 +6037,22 @@ class AnalysisReport(QObject):
             float_pattern = re.compile(rb"RESULT:([-.0-9 ]+)")
             float_matches = float_pattern.findall(file_content)
             if len(float_matches) > 100:
-                float_data = b"\n".join(
-                    match.replace(b" ", b",") for match in float_matches
-                )
-                float_df = pl.read_csv(
-                    float_data,
-                    has_header=False,
-                    new_columns=[
-                        "gpstime",
-                        "lat",
-                        "lon",
-                        "alt",
-                        "ev",
-                        "nv",
-                        "dv",
-                        "pitch",
-                        "roll",
-                        "yaw",
-                        "alt2",
-                        "ggacol12",
-                        "diffage",
-                        "ggacol14",
-                        "ggacol15",
-                        "ggacol16",
-                        "ggacol17",
-                    ],
-                )
+                float_data = b"\n".join(match.replace(b" ", b",") for match in float_matches)
+                float_df = pl.read_csv(float_data, has_header=False, new_columns=["gpstime", "lat", "lon", "alt", "ev", "nv", "dv", "pitch", "roll", "yaw", "alt2", "ggacol12", "diffage", "ggacol14", "ggacol15", "ggacol16", "ggacol17"])
             else:
                 float_pattern = re.compile(
                     rb"\b(\d{1,6}\.\d{1,3}|\d{6}|None)\s{1,4}(\d+\.\d+|None)\s{1,4}(\d+\.\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)"
                 )
                 float_matches = float_pattern.findall(file_content)
                 if float_matches:
-                    float_df = pl.DataFrame(
-                        float_matches,
-                        schema=[
-                            "gpstime",
-                            "lat",
-                            "lon",
-                            "alt",
-                            "ev",
-                            "nv",
-                            "dv",
-                            "pitch",
-                            "roll",
-                            "yaw",
-                        ],
-                        orient="row",
-                    )
-                    float_df = float_df.with_columns(
-                        [pl.col(col).cast(pl.Utf8) for col in float_df.columns]
-                    )
-                    float_df = float_df.with_columns(
-                        [
-                            pl.col(col).replace("None", None).alias(col)
-                            for col in float_df.columns
-                        ]
-                    )
+                    float_df = pl.DataFrame(float_matches, schema=["gpstime", "lat", "lon", "alt", "ev", "nv", "dv", "pitch", "roll", "yaw"], orient="row")
+                    float_df = float_df.with_columns([pl.col(col).cast(pl.Utf8) for col in float_df.columns])
+                    float_df = float_df.with_columns([pl.col(col).replace("None", None).alias(col) for col in float_df.columns])
                 else:
-                    raise ValueError(
-                        "没有匹配到浮点格式的GGA数据,请检查你的测试文件内数据格式是否正确！"
-                    )
-            float_df = float_df.with_columns(
-                [
-                    pl.col("gpstime")
-                    .map_elements(
-                        lambda x: AnalysisReport.convert_gpstime(x, date),
-                        return_dtype=pl.Datetime,
-                    )
-                    .alias("dt"),
-                    (
-                        pl.col("ev").cast(pl.Float64) ** 2
-                        + pl.col("nv").cast(pl.Float64) ** 2
-                    )
-                    .sqrt()
-                    .alias("spd"),
-                ]
-            )
-            float_df = float_df.select(
-                [
-                    "dt",
-                    "gpstime",
-                    "lat",
-                    "lon",
-                    "alt",
-                    "ev",
-                    "nv",
-                    "dv",
-                    "pitch",
-                    "roll",
-                    "yaw",
-                    "spd",
-                ]
-            )
-            float_df = float_df.with_columns(
-                [
-                    pl.lit(None).alias("hei"),
-                    pl.lit(None).alias("quality"),
-                    pl.lit(None).alias("numSV"),
-                    pl.lit(None).alias("diffage"),
-                    pl.lit(None).alias("cog"),
-                ]
-            )
+                    raise ValueError("没有匹配到浮点格式的GGA数据,请检查你的测试文件内数据格式是否正确！")
+            float_df = float_df.with_columns([pl.col("gpstime").map_elements(lambda x: AnalysisReport.convert_gpstime(x, date), return_dtype=pl.Datetime).alias("dt"), (pl.col("ev").cast(pl.Float64) ** 2 + pl.col("nv").cast(pl.Float64) ** 2).sqrt().alias("spd")])
+            float_df = float_df.select(["dt", "gpstime", "lat", "lon", "alt", "ev", "nv", "dv", "pitch", "roll", "yaw", "spd"])
+            float_df = float_df.with_columns([pl.lit(None).alias("hei"), pl.lit(None).alias("quality"), pl.lit(None).alias("numSV"), pl.lit(None).alias("diffage"), pl.lit(None).alias("cog")])
             return float_df
 
     @staticmethod
@@ -8062,78 +6061,21 @@ class AnalysisReport(QObject):
         with open(filepath, "rb") as file:
             file_content = file.read()
             if "GNSS" in xlx_file_name.upper():
-                float_pattern = re.compile(
-                    rb"\b(\d{1,6}\.\d{1,3})\s{1,6}(\d+\.\d+)\s{1,6}(\d+\.\d+)\s{1,6}(\d+\.\d+|-\d+\.\d+|=na\(\))\s{1,6}(\d+\.\d+|-\d+\.\d+|=na\(\))\s{1,6}(\d+\.\d+|-\d+\.\d+|=na\(\))\s{1,6}(\d+\.\d+|-\d+\.\d+|=na\(\))\s{1,6}(\d+\.\d+|-\d+\.\d+|=na\(\))"
-                )
+                float_pattern = re.compile(rb"\b(\d{1,6}\.\d{1,3})\s{1,6}(\d+\.\d+)\s{1,6}(\d+\.\d+)\s{1,6}(\d+\.\d+|-\d+\.\d+|=na\(\))\s{1,6}(\d+\.\d+|-\d+\.\d+|=na\(\))\s{1,6}(\d+\.\d+|-\d+\.\d+|=na\(\))\s{1,6}(\d+\.\d+|-\d+\.\d+|=na\(\))\s{1,6}(\d+\.\d+|-\d+\.\d+|=na\(\))")
                 float_matches = float_pattern.findall(file_content)
                 if float_matches:
-                    float_df = pl.DataFrame(
-                        float_matches,
-                        schema=[
-                            "gpstime",
-                            "lon",
-                            "lat",
-                            "alt",
-                            "ev",
-                            "nv",
-                            "dv",
-                            "heading",
-                        ],
-                    )
+                    float_df = pl.DataFrame(float_matches, schema=["gpstime", "lon", "lat", "alt", "ev", "nv", "dv", "heading"])
                 else:
-                    raise ValueError(
-                        "没有匹配到xlx格式的GGA数据,请检查你的测试文件内数据格式是否正确!"
-                    )
-                float_df = float_df.with_columns(
-                    [
-                        pl.col("gpstime")
-                        .map_elements(lambda x: AnalysisReport.convert_gpstime(x, date))
-                        .alias("dt"),
-                        (pl.col("ev") ** 2 + pl.col("nv") ** 2).sqrt().alias("spd"),
-                        pl.col("heading").alias("yaw"),
-                    ]
-                )
-                float_df = float_df.select(
-                    [
-                        "dt",
-                        "gpstime",
-                        "lon",
-                        "lat",
-                        "alt",
-                        "ev",
-                        "nv",
-                        "dv",
-                        "heading",
-                        "spd",
-                        "yaw",
-                    ]
-                )
-                float_df = float_df.with_columns(
-                    [
-                        pl.lit(None).alias("quality"),
-                        pl.lit(None).alias("numSV"),
-                        pl.lit(None).alias("diffage"),
-                        pl.lit(None).alias("pitch"),
-                        pl.lit(None).alias("roll"),
-                    ]
-                )
-                float_df = float_df.with_columns(
-                    [
-                        pl.when(pl.col(column_name).cast(str) == "=na()")
-                        .then(None)
-                        .otherwise(pl.col(column_name))
-                        .alias(column_name)
-                        for column_name in float_df.columns
-                        if column_name != "dt"
-                    ]
-                )
+                    raise ValueError("没有匹配到xlx格式的GGA数据,请检查你的测试文件内数据格式是否正确!")
+                float_df = float_df.with_columns([pl.col("gpstime").map_elements(lambda x: AnalysisReport.convert_gpstime(x, date)).alias("dt"), (pl.col("ev") ** 2 + pl.col("nv") ** 2).sqrt().alias("spd"), pl.col("heading").alias("yaw")])
+                float_df = float_df.select(["dt", "gpstime", "lon", "lat", "alt", "ev", "nv", "dv", "heading", "spd", "yaw"])
+                float_df = float_df.with_columns([pl.lit(None).alias("quality"), pl.lit(None).alias("numSV"), pl.lit(None).alias("diffage"), pl.lit(None).alias("pitch"), pl.lit(None).alias("roll")])
+                float_df = float_df.with_columns([pl.when(pl.col(column_name).cast(str) == "=na()").then(None).otherwise(pl.col(column_name)).alias(column_name) for column_name in float_df.columns if column_name != "dt"])
                 for col_name in float_df.columns:
                     dtype = float_df[col_name].dtype
                     if dtype == pl.Binary:
                         # 先将二进制转换为字符串，然后转换为浮点数
-                        float_df = float_df.with_columns(
-                            pl.col(col_name).cast(float).alias(col_name)
-                        )
+                        float_df = float_df.with_columns(pl.col(col_name).cast(float).alias(col_name))
                 return float_df
             elif "DR" in xlx_file_name.upper():
                 float_pattern = re.compile(
@@ -8141,123 +6083,33 @@ class AnalysisReport(QObject):
                 )
                 float_matches = float_pattern.findall(file_content)
                 if float_matches:
-                    float_df = pl.DataFrame(
-                        float_matches,
-                        schema=[
-                            "gpstime",
-                            "lon",
-                            "lat",
-                            "alt",
-                            "ev",
-                            "nv",
-                            "dv",
-                            "heading",
-                            "roll",
-                            "pitch",
-                            "yaw",
-                        ],
-                    )
+                    float_df = pl.DataFrame(float_matches, schema=["gpstime", "lon", "lat", "alt", "ev", "nv", "dv", "heading", "roll", "pitch", "yaw"])
                 else:
-                    raise ValueError(
-                        "没有匹配到xlx格式的GGA数据,请检查你的测试文件内数据格式是否正确!"
-                    )
-                float_df = float_df.with_columns(
-                    [
-                        pl.col("gpstime")
-                        .map_elements(lambda x: AnalysisReport.convert_gpstime(x, date))
-                        .alias("dt"),
-                        (pl.col("ev") ** 2 + pl.col("nv") ** 2).sqrt().alias("spd"),
-                    ]
-                )
-                float_df = float_df.select(
-                    [
-                        "dt",
-                        "gpstime",
-                        "lat",
-                        "lon",
-                        "alt",
-                        "ev",
-                        "nv",
-                        "dv",
-                        "heading",
-                        "pitch",
-                        "roll",
-                        "yaw",
-                        "spd",
-                    ]
-                )
-                float_df = float_df.with_columns(
-                    [
-                        pl.lit(None).alias("quality"),
-                        pl.lit(None).alias("numSV"),
-                        pl.lit(None).alias("diffage"),
-                        pl.lit(None).alias("cog"),
-                    ]
-                )
-                float_df = float_df.with_columns(
-                    [
-                        pl.when(pl.col(column_name).cast(str) == "=na()")
-                        .then(None)
-                        .otherwise(pl.col(column_name))
-                        .alias(column_name)
-                        for column_name in float_df.columns
-                        if column_name != "dt"
-                    ]
-                )
+                    raise ValueError("没有匹配到xlx格式的GGA数据,请检查你的测试文件内数据格式是否正确!")
+                float_df = float_df.with_columns([pl.col("gpstime").map_elements(lambda x: AnalysisReport.convert_gpstime(x, date)).alias("dt"), (pl.col("ev") ** 2 + pl.col("nv") ** 2).sqrt().alias("spd")])
+                float_df = float_df.select(["dt", "gpstime", "lat", "lon", "alt", "ev", "nv", "dv", "heading", "pitch", "roll", "yaw", "spd"])
+                float_df = float_df.with_columns([pl.lit(None).alias("quality"), pl.lit(None).alias("numSV"), pl.lit(None).alias("diffage"), pl.lit(None).alias("cog")])
+                float_df = float_df.with_columns([pl.when(pl.col(column_name).cast(str) == "=na()").then(None).otherwise(pl.col(column_name)).alias(column_name) for column_name in float_df.columns if column_name != "dt"])
                 for col_name in float_df.columns:
                     dtype = float_df[col_name].dtype
                     if dtype == pl.Binary:
                         # 先将二进制转换为字符串，然后转换为浮点数
-                        float_df = float_df.with_columns(
-                            pl.col(col_name).cast(float).alias(col_name)
-                        )
+                        float_df = float_df.with_columns(pl.col(col_name).cast(float).alias(col_name))
                 return float_df
             else:
-                raise ValueError(
-                    '文件名内不包含"GNSS"或"DR"标识字母，无法确定数据的种类！'
-                )
+                raise ValueError('文件名内不包含"GNSS"或"DR"标识字母，无法确定数据的种类！')
 
     @staticmethod
     def analyze_ei_log_file(filepath, date):
         with open(filepath, "r") as file:
             file_content = file.read()
         try:
-            ei_1_pattern = re.compile(
-                r"DoRecordIndicatorData,1,([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+)"
-            )
+            ei_1_pattern = re.compile(r"DoRecordIndicatorData,1,([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+)")
             ei_1_matches = ei_1_pattern.findall(file_content)
-            ei_1 = pl.DataFrame(
-                ei_1_matches,
-                schema=[
-                    "gpstime_s",
-                    "gpstime_ms",
-                    "lon",
-                    "lat",
-                    "alt",
-                    "heading",
-                    "spd",
-                    "dv",
-                    "pitch",
-                    "fix_quality",
-                ],
-            )
-            ei_1 = ei_1.with_columns(
-                pl.concat_str(
-                    [pl.col("gpstime_s").cast(str), pl.col("gpstime_ms").cast(str)]
-                ).alias("gps_time")
-            ).with_columns(
-                pl.col("gps_time").str.pad_end(9, "0").str.slice(0, 9).alias("gps_time")
-            )
-            ei_1 = ei_1.with_columns(
-                (pl.col("gps_time").cast(pl.Float64) / 1000).alias("gps_time")
-            )
-            ei_1 = ei_1.with_columns(
-                [
-                    pl.col("gps_time")
-                    .map_elements(lambda x: AnalysisReport.convert_gpstime(x, date))
-                    .alias("dt")
-                ]
-            )
+            ei_1 = pl.DataFrame(ei_1_matches, schema=["gpstime_s", "gpstime_ms", "lon", "lat", "alt", "heading", "spd", "dv", "pitch", "fix_quality"])
+            ei_1 = ei_1.with_columns(pl.concat_str([pl.col("gpstime_s").cast(str), pl.col("gpstime_ms").cast(str)]).alias("gps_time")).with_columns(pl.col("gps_time").str.pad_end(9, "0").str.slice(0, 9).alias("gps_time"))
+            ei_1 = ei_1.with_columns((pl.col("gps_time").cast(pl.Float64) / 1000).alias("gps_time"))
+            ei_1 = ei_1.with_columns([pl.col("gps_time").map_elements(lambda x: AnalysisReport.convert_gpstime(x, date)).alias("dt")])
             ei_1 = ei_1.with_columns(
                 pl.when(pl.col("fix_quality").cast(pl.Int64) == 0)
                 .then(1)
@@ -8276,42 +6128,12 @@ class AnalysisReport(QObject):
             ei_1 = pl.DataFrame(schema={"gpstime_s": pl.Int64})
 
         try:
-            ei_2_pattern = re.compile(
-                r"DoRecordIndicatorData,2,([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+)"
-            )
+            ei_2_pattern = re.compile(r"DoRecordIndicatorData,2,([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+)")
             ei_2_matches = ei_2_pattern.findall(file_content)
-            ei_2 = pl.DataFrame(
-                ei_2_matches,
-                schema=[
-                    "gpstime_s",
-                    "gpstime_ms",
-                    "lon",
-                    "lat",
-                    "alt",
-                    "heading",
-                    "spd",
-                    "dv",
-                    "pitch",
-                    "fix_quality",
-                ],
-            )
-            ei_2 = ei_2.with_columns(
-                pl.concat_str(
-                    [pl.col("gpstime_s").cast(str), pl.col("gpstime_ms").cast(str)]
-                ).alias("gps_time")
-            ).with_columns(
-                pl.col("gps_time").str.pad_end(9, "0").str.slice(0, 9).alias("gps_time")
-            )
-            ei_2 = ei_2.with_columns(
-                (pl.col("gps_time").cast(pl.Float64) / 1000).alias("gps_time")
-            )
-            ei_2 = ei_2.with_columns(
-                [
-                    pl.col("gps_time")
-                    .map_elements(lambda x: AnalysisReport.convert_gpstime(x, date))
-                    .alias("dt")
-                ]
-            )
+            ei_2 = pl.DataFrame(ei_2_matches, schema=["gpstime_s", "gpstime_ms", "lon", "lat", "alt", "heading", "spd", "dv", "pitch", "fix_quality"])
+            ei_2 = ei_2.with_columns(pl.concat_str([pl.col("gpstime_s").cast(str), pl.col("gpstime_ms").cast(str)]).alias("gps_time")).with_columns(pl.col("gps_time").str.pad_end(9, "0").str.slice(0, 9).alias("gps_time"))
+            ei_2 = ei_2.with_columns((pl.col("gps_time").cast(pl.Float64) / 1000).alias("gps_time"))
+            ei_2 = ei_2.with_columns([pl.col("gps_time").map_elements(lambda x: AnalysisReport.convert_gpstime(x, date)).alias("dt")])
             ei_2 = ei_2.with_columns(
                 pl.when(pl.col("fix_quality").cast(pl.Int64) == 0)
                 .then(1)
@@ -8330,37 +6152,11 @@ class AnalysisReport(QObject):
             ei_2 = pl.DataFrame(schema={"gpstime_s": pl.Int64})
 
         try:
-            ei_12_pattern = re.compile(
-                r"DoRecordJudgmentData,12,([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+)"
-            )
+            ei_12_pattern = re.compile(r"DoRecordJudgmentData,12,([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+),([^,\n]+)")
             ei_12_matches = ei_12_pattern.findall(file_content)
-            ei_12 = pl.DataFrame(
-                ei_12_matches,
-                schema=[
-                    "gps_time",
-                    "lon",
-                    "lat",
-                    "alt",
-                    "title_id",
-                    "elevation",
-                    "heading",
-                    "spd",
-                    "dv",
-                    "pitch",
-                    "diffage",
-                    "fix_quality",
-                ],
-            )
-            ei_12 = ei_12.with_columns(
-                (pl.col("gps_time").cast(pl.Float64) / 1000).alias("gps_time")
-            )
-            ei_12 = ei_12.with_columns(
-                [
-                    pl.col("gps_time")
-                    .map_elements(lambda x: AnalysisReport.convert_gpstime(x, date))
-                    .alias("dt")
-                ]
-            )
+            ei_12 = pl.DataFrame(ei_12_matches, schema=["gps_time", "lon", "lat", "alt", "title_id", "elevation", "heading", "spd", "dv", "pitch", "diffage", "fix_quality"])
+            ei_12 = ei_12.with_columns((pl.col("gps_time").cast(pl.Float64) / 1000).alias("gps_time"))
+            ei_12 = ei_12.with_columns([pl.col("gps_time").map_elements(lambda x: AnalysisReport.convert_gpstime(x, date)).alias("dt")])
             ei_12 = ei_12.with_columns(
                 pl.when(pl.col("fix_quality").cast(pl.Int64) == 0)
                 .then(1)
@@ -8442,18 +6238,14 @@ class DimensionAnalysisReport(QObject):
             self.check_cancel()
 
             # 将对应的真值df 放到测试文件的字典里
-            self.test_file_list = self.match_test_and_truth(
-                self.test_file_list, self.truth_file_list
-            )
+            self.test_file_list = self.match_test_and_truth(self.test_file_list, self.truth_file_list)
 
             # 检查是否取消操作
             self.check_cancel()
 
             # 将真值df和测试df合并
             with Pool(os.cpu_count() // 2) as pool:
-                self.test_file_list = pool.map(
-                    mix_test_df_and_truth_df, self.test_file_list
-                )
+                self.test_file_list = pool.map(mix_test_df_and_truth_df, self.test_file_list)
 
             # 检查是否取消操作
             self.check_cancel()
@@ -8539,15 +6331,14 @@ class DimensionAnalysisReport(QObject):
                 if root.count(os.sep) == folder_path.count(os.sep) + 1:
 
                     # 检查是否有 Excel 文件
-                    excel_files = [
-                        file for file in files if file.endswith((".xlsx", ".xls"))
-                    ]
+                    excel_files = [file for file in files if file.endswith((".xlsx", ".xls"))]
 
                     if excel_files:
                         # 打开第一个找到的 Excel 文件
                         excel_file_path = os.path.join(root, excel_files[0])
                         workbook = openpyxl.load_workbook(excel_file_path)
                         sheet = workbook.worksheets[0]  # 获取第1个表
+
                         # 获取日期(合并单元格)
                         date_cell = sheet.cell(row=3, column=2)  # 第3行第2列
                         date = date_cell.value  # 获取合并单元格的值
@@ -8570,21 +6361,15 @@ class DimensionAnalysisReport(QObject):
                             date = re.search(r"\b(\d{8})\b", str(date)).group(1)
                             date = f"{date[:4]}-{date[4:6]}-{date[6:]}"
                         else:
-                            raise TypeError(
-                                f"文件{excel_file_path}里的日期为:{date},这个日期格式为：{type(date)},格式不正确!"
-                            )
+                            raise TypeError(f"文件{excel_file_path}里的日期为:{date},这个日期格式为：{type(date)},格式不正确!")
 
                         # 判断开始时间类型
                         if isinstance(start_time, datetime.time):
                             start_time = start_time.strftime("%H:%M:%S")
                         elif isinstance(start_time, str):
-                            start_time = (
-                                f"{start_time[:2]}:{start_time[2:4]}:{start_time[4:]}"
-                            )
+                            start_time = f"{start_time[:2]}:{start_time[2:4]}:{start_time[4:]}"
                         else:
-                            raise TypeError(
-                                f"文件{excel_file_path}里的开始时间为:{start_time},这个开始时间的格式为：{type(start_time)},格式不正确!"
-                            )
+                            raise TypeError(f"文件{excel_file_path}里的开始时间为:{start_time},这个开始时间的格式为：{type(start_time)},格式不正确!")
 
                         # 判断结束时间类型
                         if isinstance(end_time, datetime.time):
@@ -8592,9 +6377,7 @@ class DimensionAnalysisReport(QObject):
                         elif isinstance(end_time, str):
                             end_time = f"{end_time[:2]}:{end_time[2:4]}:{end_time[4:]}"
                         else:
-                            raise TypeError(
-                                f"文件{excel_file_path}里的结束时间为:{end_time},这个结束时间的格式为：{type(end_time)},格式不正确!"
-                            )
+                            raise TypeError(f"文件{excel_file_path}里的结束时间为:{end_time},这个结束时间的格式为：{type(end_time)},格式不正确!")
 
                         # 拼接日期和时间
                         start_time = f"{date} {start_time}"
@@ -8604,54 +6387,22 @@ class DimensionAnalysisReport(QObject):
                         workbook.close()
 
                     else:
-                        raise Exception(
-                            f"文件夹:{root},没有对应的excel报告文件,请重新添加后再试！"
-                        )
+                        raise Exception(f"文件夹:{root},没有对应的excel报告文件,请重新添加后再试！")
 
                     # 遍历当前二级子文件夹中的文件
                     for file in files:
 
                         # 检查文件名是否符合要求
-                        if (
-                            file.endswith(".txt")
-                            or file.endswith(".nmea")
-                            or file.endswith(".NMEA")
-                        ):
-                            if any(
-                                keyword.upper() in file.upper()
-                                for keyword in service_mode_list
-                            ) and any(
-                                keyword.upper() in file.upper()
-                                for keyword in device_mode_list
-                            ):
+                        if file.endswith(".txt") or file.endswith(".nmea") or file.endswith(".NMEA"):
+                            if any(keyword.upper() in file.upper() for keyword in service_mode_list) and any(keyword.upper() in file.upper() for keyword in device_mode_list):
                                 file_path = os.path.join(root, file)
 
                                 # 提取 service 和 device
-                                service = next(
-                                    (
-                                        keyword
-                                        for keyword in service_mode_list
-                                        if keyword in file
-                                    ),
-                                    None,
-                                )
-                                device = next(
-                                    (
-                                        keyword
-                                        for keyword in device_mode_list
-                                        if keyword.lower() in file.lower()
-                                    ),
-                                    None,
-                                )
+                                service = next((keyword for keyword in service_mode_list if keyword in file), None)
+                                device = next((keyword for keyword in device_mode_list if keyword.lower() in file.lower()), None)
 
                                 # 创建字典并添加到结果列表
-                                file_info = {
-                                    "file_path": file_path,
-                                    "start_time": start_time,
-                                    "end_time": end_time,
-                                    "service": service,
-                                    "device": device,
-                                }
+                                file_info = {"file_path": file_path, "start_time": start_time, "end_time": end_time, "service": service, "device": device}
                                 result_list.append(file_info)
 
             return result_list
@@ -8675,14 +6426,10 @@ class DimensionAnalysisReport(QObject):
             for root, dirs, files in os.walk(folder_path):
 
                 # 只处理二级子文件夹
-                if (
-                    root.count(os.sep) == folder_path.count(os.sep) + 1
-                ):  # 确保是二级子文件夹
+                if root.count(os.sep) == folder_path.count(os.sep) + 1:  # 确保是二级子文件夹
 
                     # 检查是否有 Excel 文件
-                    excel_files = [
-                        file for file in files if file.endswith((".xlsx", ".xls"))
-                    ]
+                    excel_files = [file for file in files if file.endswith((".xlsx", ".xls"))]
                     if excel_files:
                         # 打开第一个找到的 Excel 文件
                         excel_file_path = os.path.join(root, excel_files[0])
@@ -8711,21 +6458,15 @@ class DimensionAnalysisReport(QObject):
                             date = re.search(r"\b(\d{8})\b", str(date)).group(1)
                             date = f"{date[:4]}-{date[4:6]}-{date[6:]}"
                         else:
-                            raise TypeError(
-                                f"文件{excel_file_path}里的日期为:{date},这个日期格式为：{type(date)},格式不正确!"
-                            )
+                            raise TypeError(f"文件{excel_file_path}里的日期为:{date},这个日期格式为：{type(date)},格式不正确!")
 
                         # 判断开始时间类型
                         if isinstance(start_time, datetime.time):
                             start_time = start_time.strftime("%H:%M:%S")
                         elif isinstance(start_time, str):
-                            start_time = (
-                                f"{start_time[:2]}:{start_time[2:4]}:{start_time[4:]}"
-                            )
+                            start_time = f"{start_time[:2]}:{start_time[2:4]}:{start_time[4:]}"
                         else:
-                            raise TypeError(
-                                f"文件{excel_file_path}里的日期为:{start_time},这个日期格式为：{type(start_time)},格式不正确!"
-                            )
+                            raise TypeError(f"文件{excel_file_path}里的日期为:{start_time},这个日期格式为：{type(start_time)},格式不正确!")
 
                         # 判断结束时间类型
                         if isinstance(end_time, datetime.time):
@@ -8733,9 +6474,7 @@ class DimensionAnalysisReport(QObject):
                         elif isinstance(end_time, str):
                             end_time = f"{end_time[:2]}:{end_time[2:4]}:{end_time[4:]}"
                         else:
-                            raise TypeError(
-                                f"文件{excel_file_path}里的日期为:{end_time},这个日期格式为：{type(end_time)},格式不正确!"
-                            )
+                            raise TypeError(f"文件{excel_file_path}里的日期为:{end_time},这个日期格式为：{type(end_time)},格式不正确!")
 
                         # 拼接日期和时间
                         start_time = f"{date} {start_time}"
@@ -8745,24 +6484,16 @@ class DimensionAnalysisReport(QObject):
                         workbook.close()
 
                     else:
-                        raise Exception(
-                            f"分析真值文件，文件夹:{folder_path}内,没有对应的excel报告文件,请重新添加后再试！"
-                        )
+                        raise Exception(f"分析真值文件，文件夹:{folder_path}内,没有对应的excel报告文件,请重新添加后再试！")
 
                     # 遍历当前二级子文件夹中的文件
                     for file in files:
                         # 检查文件名是否符合要求
-                        if file.endswith(".txt") and any(
-                            keyword in file for keyword in ["真值"]
-                        ):
+                        if file.endswith(".txt") and any(keyword in file for keyword in ["真值"]):
                             file_path = os.path.join(root, file)
 
                             # 创建字典并添加到结果列表
-                            file_info = {
-                                "file_path": file_path,
-                                "start_time": start_time,
-                                "end_time": end_time,
-                            }
+                            file_info = {"file_path": file_path, "start_time": start_time, "end_time": end_time}
                             result_list.append(file_info)
 
             return result_list
@@ -8791,11 +6522,7 @@ class DimensionAnalysisReport(QObject):
                 truth_end_time = truth_file["end_time"]
 
                 # 检查路径和时间是否匹配
-                if (
-                    os.path.dirname(test_file_path) == os.path.dirname(truth_file_path)
-                    and test_start_time == truth_start_time
-                    and test_end_time == truth_end_time
-                ):
+                if os.path.dirname(test_file_path) == os.path.dirname(truth_file_path) and test_start_time == truth_start_time and test_end_time == truth_end_time:
                     # 如果匹配，将真值数据添加到测试文件字典中
                     test_file["truth_df"] = truth_file["df"]
                     break
@@ -8816,29 +6543,17 @@ class DimensionAnalysisReport(QObject):
             df_list = []
             for data_dict in test_list:
                 if service == data_dict["service"]:
-                    print(
-                        f'||||||||||||||||||||||||文件{data_dict["file_path"]}的数据有效历元数为：{data_dict["df"].shape[0]}||||||||||||||||||||||||'
-                    )
+                    print(f'||||||||||||||||||||||||文件{data_dict["file_path"]}的数据有效历元数为：{data_dict["df"].shape[0]}||||||||||||||||||||||||')
                     df_list.append(data_dict["df"])
             if df_list:
                 combined_df = pl.concat(df_list, how="vertical_relaxed")
                 df_rows = combined_df.shape[0]
-                fix_rate = round(
-                    combined_df.filter(pl.col("quality") == "4").shape[0]
-                    / combined_df.shape[0]
-                    * 100,
-                    2,
-                )
+                fix_rate = round(combined_df.filter(pl.col("quality") == "4").shape[0] / combined_df.shape[0] * 100, 2)
             else:
                 df_rows = "-"
                 fix_rate = "-"
 
-            result_dict = {
-                "service": service,
-                "name": name,
-                "rows": df_rows,
-                "fix_rate": fix_rate,
-            }
+            result_dict = {"service": service, "name": name, "rows": df_rows, "fix_rate": fix_rate}
             fix_result.append(result_dict)
 
         return fix_result
@@ -8855,22 +6570,14 @@ class DimensionAnalysisReport(QObject):
                 test_df_list = []
                 mix_df_list = []
                 for data_dict in test_list:
-                    if (
-                        service == data_dict["service"]
-                        and device == data_dict["device"]
-                    ):
+                    if service == data_dict["service"] and device == data_dict["device"]:
                         test_df_list.append(data_dict["df"])
                         mix_df_list.append(data_dict["join_df"])
 
                 if test_df_list:
                     test_combined_df = pl.concat(test_df_list, how="vertical_relaxed")
                     rows = test_combined_df.shape[0]
-                    fix_rate = round(
-                        test_combined_df.filter(pl.col("quality") == "4").shape[0]
-                        / test_combined_df.shape[0]
-                        * 100,
-                        2,
-                    )
+                    fix_rate = round(test_combined_df.filter(pl.col("quality") == "4").shape[0] / test_combined_df.shape[0] * 100, 2)
                 else:
                     fix_rate = "-"
                     rows = "-"
@@ -8882,25 +6589,10 @@ class DimensionAnalysisReport(QObject):
 
                     if not jds.is_empty():
                         jd = jds.with_columns(
-                            pl.col("lat").fill_null(0).cast(float),
-                            pl.col("lon").fill_null(0).cast(float),
-                            pl.col("alt").fill_null(0).cast(float),
-                            pl.col("truth_lat").fill_null(0).cast(float),
-                            pl.col("truth_lon").fill_null(0).cast(float),
-                            pl.col("truth_alt").fill_null(0).cast(float),
-                        )[
-                            [
-                                "lat",
-                                "lon",
-                                "alt",
-                                "truth_lat",
-                                "truth_lon",
-                                "truth_alt",
-                                "truth_yaw",
-                                "dt",
-                            ]
-                        ].map_rows(
-                            calculate_enu_error
+                            pl.col("lat").fill_null(0).cast(float), pl.col("lon").fill_null(0).cast(float), pl.col("alt").fill_null(0).cast(float), pl.col("truth_lat").fill_null(0).cast(float), pl.col("truth_lon").fill_null(0).cast(float), pl.col("truth_alt").fill_null(0).cast(float)
+                        )[["lat", "lon", "alt", "truth_lat", "truth_lon", "truth_alt", "truth_yaw", "dt"]].map_rows(
+                            calculate_enu_error,
+                            return_dtype=pl.Struct([pl.Field("east_error", pl.Float64), pl.Field("north_error", pl.Float64), pl.Field("up_error", pl.Float64), pl.Field("dis_error", pl.Float64), pl.Field("x_err", pl.Float64), pl.Field("y_err", pl.Float64), pl.Field("dt", pl.Datetime)]),
                         )
                         # 水平固定解
                         jdf = jd["column_3"].abs().sort()
@@ -8912,13 +6604,7 @@ class DimensionAnalysisReport(QObject):
                     # rows = '-'
                     horizontal_fix = "-"
 
-                horizontal_fix_result = {
-                    "service": service,
-                    "device": device,
-                    "rows": rows,
-                    "fix_rate": fix_rate,
-                    "horizontal_fix": horizontal_fix,
-                }
+                horizontal_fix_result = {"service": service, "device": device, "rows": rows, "fix_rate": fix_rate, "horizontal_fix": horizontal_fix}
 
                 distance_result.append(horizontal_fix_result)
 
@@ -8941,16 +6627,9 @@ class DimensionAnalysisReport(QObject):
         excel表格格式
         """
         print("开始将数据写入excel表格------")
-        thin_border = Border(
-            left=Side(style="thin"),
-            right=Side(style="thin"),
-            top=Side(style="thin"),
-            bottom=Side(style="thin"),
-        )
+        thin_border = Border(left=Side(style="thin"), right=Side(style="thin"), top=Side(style="thin"), bottom=Side(style="thin"))
         center_alignment = Alignment(horizontal="center", vertical="center")
-        fill = PatternFill(
-            start_color="BDD7EE", end_color="BDD7EE", fill_type="solid"
-        )  # 这里是蓝色背景
+        fill = PatternFill(start_color="BDD7EE", end_color="BDD7EE", fill_type="solid")  # 这里是蓝色背景
         sheet = wb.create_sheet(title="汇总测试报告")
 
         # 开始写开入Excel表----------------------------------------------------------------------------------
@@ -9074,35 +6753,11 @@ def mix_test_df_and_truth_df(data_dict):
     test_df = data_dict["df"]
     truth_df = data_dict["truth_df"]
 
-    if (test_df is not None and not test_df.is_empty()) and (
-        truth_df is not None and not truth_df.is_empty()
-    ):
-        truth_df = truth_df.rename(
-            {
-                "lat": "truth_lat",
-                "lon": "truth_lon",
-                "alt": "truth_alt",
-                "quality": "truth_quality",
-                "yaw": "truth_yaw",
-            }
-        )
+    if (test_df is not None and not test_df.is_empty()) and (truth_df is not None and not truth_df.is_empty()):
+        truth_df = truth_df.rename({"lat": "truth_lat", "lon": "truth_lon", "alt": "truth_alt", "quality": "truth_quality", "yaw": "truth_yaw"})
         join_df = test_df.join(truth_df, on="dt", how="inner")
     else:
-        join_df = pl.DataFrame(
-            {
-                "dt": [],
-                "lat": [],
-                "lon": [],
-                "alt": [],
-                "quality": [],
-                "yaw": [],
-                "truth_lat": [],
-                "truth_lon": [],
-                "truth_alt": [],
-                "truth_quality": [],
-                "truth_yaw": [],
-            }
-        )
+        join_df = pl.DataFrame({"dt": [], "lat": [], "lon": [], "alt": [], "quality": [], "yaw": [], "truth_lat": [], "truth_lon": [], "truth_alt": [], "truth_quality": [], "truth_yaw": []})
 
     data_dict["join_df"] = join_df
     print(f"合并文件的真值df和测试值df完成!!!")
@@ -9131,45 +6786,22 @@ def file_to_polars_df(args):
         print(f"任务执行失败: 文件读取异常，{error_message}")
         raise Exception(f"{file_path}文件读取异常，请检查文件内容！")
     try:
-        gga_rmc_match = (
-            b"\r\n".join(
-                re.compile(
-                    rb"\$?\w{2}GGA,[\w,.-]*?\*\w+|\$?\w{2}RMC,[\w,.-]*?\*\w+"
-                ).findall(content)
-            )
-            + b"\r\n"
-        )
+        gga_rmc_match = b"\r\n".join(re.compile(rb"\$?\w{2}GGA,[\w,.-]*?\*\w+|\$?\w{2}RMC,[\w,.-]*?\*\w+").findall(content)) + b"\r\n"
         gga_rmc_match_io = BytesIO(gga_rmc_match)
-        nmr = NMEAReader(
-            gga_rmc_match_io,
-            validate=2,
-            nmeaonly=False,
-            quitonerror=1,
-            errorhandler=AnalysisReport.errorhandler,
-        )
+        nmr = NMEAReader(gga_rmc_match_io, validate=2, nmeaonly=False, quitonerror=1, errorhandler=AnalysisReport.errorhandler)
         for raw, msg in nmr:
-            if (
-                msg is None
-                or (not hasattr(msg, "time"))
-                or (not isinstance(msg.time, datetime.time))
-            ):
+            if msg is None or (not hasattr(msg, "time")) or (not isinstance(msg.time, datetime.time)):
                 continue
             if msg.msgID == "GGA":
                 if msg.lat != "" and msg.lon != "" and msg.quality != "":
                     ggatime = msg.time
                     lat = msg.lat
                     lon = msg.lon
-                    alt = (float(msg.alt) if msg.alt not in [None, ""] else 0) + (
-                        float(msg.sep) if msg.sep not in [None, ""] else 0
-                    )
+                    alt = (float(msg.alt) if msg.alt not in [None, ""] else 0) + (float(msg.sep) if msg.sep not in [None, ""] else 0)
                     quality = msg.quality
-                    gga_list.append(
-                        (ggatime, str(lat), str(lon), str(alt), str(quality))
-                    )
+                    gga_list.append((ggatime, str(lat), str(lon), str(alt), str(quality)))
             if msg.msgID == "RMC":
-                if isinstance(msg.date, datetime.date) and isinstance(
-                    msg.time, datetime.time
-                ):
+                if isinstance(msg.date, datetime.date) and isinstance(msg.time, datetime.time):
                     rmctime = msg.time
                     cog = msg.cog
                     if cog is None or cog == "":
@@ -9178,65 +6810,29 @@ def file_to_polars_df(args):
                         yaw = cog
                     rmc_list.append((rmctime, str(yaw)))
         if len(gga_list):
-            gga_df = pl.DataFrame(
-                gga_list, schema=["time", "lat", "lon", "alt", "quality"], orient="row"
-            )
+            gga_df = pl.DataFrame(gga_list, schema=["time", "lat", "lon", "alt", "quality"], orient="row")
         if len(rmc_list):
             rmc_df = pl.DataFrame(rmc_list, schema=["time", "yaw"], orient="row")
-
         if gga_df is not None and rmc_df is not None:
             mix_df = gga_df.join(rmc_df, on="time", how="left")
         elif gga_df is not None and rmc_df is None:
             mix_df = gga_df.with_columns(pl.lit(None).alias("yaw"))
         elif gga_df is None and rmc_df is not None:
-            mix_df = rmc_df.with_columns(
-                pl.lit(None).alias("lat"),
-                pl.lit(None).alias("lon"),
-                pl.lit(None).alias("alt"),
-                pl.lit(None).alias("quality"),
-            )
+            mix_df = rmc_df.with_columns(pl.lit(None).alias("lat"), pl.lit(None).alias("lon"), pl.lit(None).alias("alt"), pl.lit(None).alias("quality"))
         else:
-            raise Exception(
-                f"你的文件{file_path}内没有匹配到NMEA格式的GGA数据,请保证所有的测试数据都是NMEA格式,请检查后再试!"
-            )
+            raise Exception(f"你的文件{file_path}内没有匹配到NMEA格式的GGA数据,请保证所有的测试数据都是NMEA格式,请检查后再试!")
 
-        mix_df = mix_df.with_columns(
-            (
-                date
-                + " "
-                + pl.col("time").map_elements(lambda x: x.strftime("%H:%M:%S.%f"))
-            ).alias("dt")
-        )
-        mix_df = mix_df.with_columns(
-            pl.col("dt")
-            .map_elements(
-                lambda x: datetime.datetime.strptime(str(x), "%Y-%m-%d %H:%M:%S.%f"),
-                return_dtype=pl.Datetime,
-            )
-            .alias("dt"),
-            pl.lit(None).alias("gpstime"),
-        )
-        mix_df = mix_df.filter(
-            (mix_df["dt"] >= start_time) & (mix_df["dt"] <= end_time)
-        )
+        mix_df = mix_df.with_columns((date + " " + pl.col("time").map_elements(lambda x: x.strftime("%H:%M:%S.%f"))).alias("dt"))
+        mix_df = mix_df.with_columns(pl.col("dt").map_elements(lambda x: datetime.datetime.strptime(str(x), "%Y-%m-%d %H:%M:%S.%f"), return_dtype=pl.Datetime).alias("dt"), pl.lit(None).alias("gpstime"))
+        mix_df = mix_df.filter((mix_df["dt"] >= start_time) & (mix_df["dt"] <= end_time))
         # 读取数据时为str(None),非时间类型的列
         non_temporal_columns = ["yaw"]
         # 替换数据
-        mix_df = mix_df.with_columns(
-            [
-                pl.when(pl.col(column).cast(pl.Utf8) == "None")
-                .then(None)
-                .otherwise(pl.col(column))
-                .alias(column)
-                for column in non_temporal_columns
-            ]
-        )
+        mix_df = mix_df.with_columns([pl.when(pl.col(column).cast(pl.Utf8) == "None").then(None).otherwise(pl.col(column)).alias(column) for column in non_temporal_columns])
         mix_df = mix_df.select(["dt", "lat", "lon", "alt", "quality", "yaw"])
 
     except Exception:
-        mix_df = pl.DataFrame(
-            {"dt": [], "lat": [], "lon": [], "alt": [], "quality": [], "yaw": []}
-        )
+        mix_df = pl.DataFrame({"dt": [], "lat": [], "lon": [], "alt": [], "quality": [], "yaw": []})
         error_message = traceback.format_exc()
         print(f"匹配{file_path}文件内的GGA失败,错误原因：{error_message}")
 
@@ -9303,21 +6899,7 @@ def calculate_enu_error(x):
     lat_ref = np.radians(lat1)
     lon_ref = np.radians(lon1)
 
-    R = np.array(
-        [
-            [-np.sin(lon_ref), np.cos(lon_ref), 0],
-            [
-                -np.sin(lat_ref) * np.cos(lon_ref),
-                -np.sin(lat_ref) * np.sin(lon_ref),
-                np.cos(lat_ref),
-            ],
-            [
-                np.cos(lat_ref) * np.cos(lon_ref),
-                np.cos(lat_ref) * np.sin(lon_ref),
-                np.sin(lat_ref),
-            ],
-        ]
-    )
+    R = np.array([[-np.sin(lon_ref), np.cos(lon_ref), 0], [-np.sin(lat_ref) * np.cos(lon_ref), -np.sin(lat_ref) * np.sin(lon_ref), np.cos(lat_ref)], [np.cos(lat_ref) * np.cos(lon_ref), np.cos(lat_ref) * np.sin(lon_ref), np.sin(lat_ref)]])
 
     # 将点 A 和点 B 的 ECEF 差值转换为 ENU 坐标
     enu_A = R @ d_A
@@ -9335,19 +6917,105 @@ def calculate_enu_error(x):
     # 计算水平误差
     dis_error = math.sqrt(east_error**2 + north_error**2)
     if angle_degrees is None:
-        x_err = None
-        y_err = None
+        x_err = 0.0  # 使用 0.0 替代 None
+        y_err = 0.0  # 使用 0.0 替代 None
     else:
         sin_value = math.sin(math.radians(float(angle_degrees)))
         cos_value = math.cos(math.radians(float(angle_degrees)))
         x_err = float(cos_value * east_error - sin_value * north_error)
         y_err = float(sin_value * east_error + cos_value * north_error)
-    return (
-        float(east_error),
-        float(north_error),
-        float(up_error),
-        float(dis_error),
-        x_err,
-        y_err,
-        dt,
-    )
+    return (float(east_error), float(north_error), float(up_error), float(dis_error), x_err, y_err, dt)
+
+
+def create_convergence_time_sheet(self, wb):
+    """
+    创建收敛时间统计表格
+    @param wb: Excel工作簿对象
+    """
+    # 创建收敛时间工作表
+    ws = wb.create_sheet("收敛时间统计")
+
+    # 设置表格样式
+    thin_border = Border(left=Side(style="thin"), right=Side(style="thin"), top=Side(style="thin"), bottom=Side(style="thin"))
+
+    header_fill = PatternFill(start_color="D6EBF5", end_color="D6EBF5", fill_type="solid")
+    center_alignment = Alignment(horizontal="center", vertical="center")
+
+    # 设置表头
+    headers = ["文件名", "失锁段序号", "失锁开始时间", "失锁结束时间", "失锁持续时间(秒)", "收敛时间(秒)", "收敛状态"]
+
+    # 写入表头
+    for col, header in enumerate(headers, 1):
+        cell = ws.cell(row=1, column=col, value=header)
+        cell.fill = header_fill
+        cell.border = thin_border
+        cell.alignment = center_alignment
+        cell.font = Font(bold=True)
+
+    # 写入数据 - 按文件名分组并合并单元格
+    current_row = 2
+
+    # 按文件名分组数据
+    from collections import defaultdict
+
+    grouped_data = defaultdict(list)
+    for convergence_data in self.all_convergence_data:
+        file_name = os.path.basename(convergence_data["file_name"])
+        grouped_data[file_name].append(convergence_data)
+
+    # 为每个文件写入数据并合并文件名单元格
+    for file_name, file_data in grouped_data.items():
+        start_row = current_row
+
+        # 写入该文件的所有失锁段数据
+        for convergence_data in file_data:
+            # 失锁段序号
+            ws.cell(row=current_row, column=2, value=convergence_data["lose_lock_segment"]).border = thin_border
+
+            # 失锁开始时间
+            start_time_str = convergence_data["lose_lock_start"].strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+            ws.cell(row=current_row, column=3, value=start_time_str).border = thin_border
+
+            # 失锁结束时间
+            end_time_str = convergence_data["lose_lock_end"].strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+            ws.cell(row=current_row, column=4, value=end_time_str).border = thin_border
+
+            # 失锁持续时间
+            ws.cell(row=current_row, column=5, value=convergence_data["lose_lock_duration"]).border = thin_border
+
+            # 收敛时间
+            convergence_time = convergence_data["convergence_time"]
+            if convergence_time == -1:
+                ws.cell(row=current_row, column=6, value="未收敛").border = thin_border
+                ws.cell(row=current_row, column=7, value="失败").border = thin_border
+            else:
+                ws.cell(row=current_row, column=6, value=convergence_time).border = thin_border
+                ws.cell(row=current_row, column=7, value="成功").border = thin_border
+
+            current_row += 1
+
+        # 合并文件名单元格（如果有多行数据）
+        end_row = current_row - 1
+        if start_row == end_row:
+            # 只有一行数据，直接写入文件名
+            cell = ws.cell(row=start_row, column=1, value=file_name)
+            cell.border = thin_border
+            cell.alignment = center_alignment
+        else:
+            # 多行数据，合并单元格
+            ws.merge_cells(start_row=start_row, start_column=1, end_row=end_row, end_column=1)
+            cell = ws.cell(row=start_row, column=1, value=file_name)
+            cell.alignment = center_alignment
+
+            # 为合并区域的所有单元格添加边框
+            for row_num in range(start_row, end_row + 1):
+                ws.cell(row=row_num, column=1).border = thin_border
+
+    # 设置列宽
+    column_widths = [20, 12, 25, 25, 18, 15, 12]
+    for i, width in enumerate(column_widths, 1):
+        ws.column_dimensions[chr(64 + i)].width = width
+
+
+# 为AnalysisReport类添加convergence_time_sheet方法
+AnalysisReport.convergence_time_sheet = create_convergence_time_sheet
