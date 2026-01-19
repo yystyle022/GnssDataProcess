@@ -23,12 +23,13 @@ top_path = os.path.dirname(os.path.abspath(__file__))
 top_path = os.path.join(os.path.split(top_path)[0], 'report')
 tmplate_env = jinja2.Environment(loader=jinja2.FileSystemLoader(os.path.join(top_path, 'templates')), autoescape=jinja2.select_autoescape())
 linematch = re.compile((rb'\$?\w{2}GGA,[\w,.-]*?\*\w+'))
-js_list = [os.path.join(top_path, 'static', 'echarts.min.js'),
-           os.path.join(top_path, 'static', 'echarts-gl.min.js'),
-           'https://cdn.bootcdn.net/ajax/libs/echarts/5.4.3/echarts.min.js',
-           "https://lf6-cdn-tos.bytecdntp.com/cdn/expire-1-M/echarts/5.3.0/echarts.min.js",
-           "https://lf3-cdn-tos.bytecdntp.com/cdn/expire-1-M/echarts-gl/2.0.8/echarts-gl.js"
-           ]
+js_list = [
+    os.path.join(top_path, 'static', 'echarts.min.js'),
+    os.path.join(top_path, 'static', 'echarts-gl.min.js'),
+    'https://cdn.bootcdn.net/ajax/libs/echarts/5.4.3/echarts.min.js',
+    "https://lf6-cdn-tos.bytecdntp.com/cdn/expire-1-M/echarts/5.3.0/echarts.min.js",
+    "https://lf3-cdn-tos.bytecdntp.com/cdn/expire-1-M/echarts-gl/2.0.8/echarts-gl.js",
+]
 css_list = [os.path.join(top_path, 'static', 'table.css')]
 
 
@@ -299,14 +300,7 @@ def extract_aging(file, l, r):
                     aging.append((line[1], age))
     arr = np.array(list(i[1] for i in aging))
     arrl = len(arr)
-    proportion = {
-        'name': name,
-        '1s': np.sum(arr <= 1) / arrl * 100,
-        '2s': np.sum(arr == 2) / arrl * 100,
-        '<2s': np.sum(np.logical_and(arr > 2, arr < 10)) / arrl * 100,
-        '10s': np.sum(arr >= 10) / arrl * 100,
-        'max': np.max(arr)
-    }
+    proportion = {'name': name, '1s': np.sum(arr <= 1) / arrl * 100, '2s': np.sum(arr == 2) / arrl * 100, '<2s': np.sum(np.logical_and(arr > 2, arr < 10)) / arrl * 100, '10s': np.sum(arr >= 10) / arrl * 100, 'max': np.max(arr)}
     return aging, name, proportion
 
 
@@ -408,14 +402,13 @@ class in_precision_Thread(QThread):
 
                 distance = geopy.distance.geodesic(point, (center_latitude, center_longitude)).meters
                 tds.append(distance)
-                euclidian_distance = math.sqrt(distance ** 2 + (hv - h) ** 2)
+                euclidian_distance = math.sqrt(distance**2 + (hv - h) ** 2)
                 ns = geopy.distance.geodesic(point, (center_latitude, point[1])).meters
                 we = geopy.distance.geodesic(point, (point[0], center_longitude)).meters
                 angle = math.degrees(math.atan2(point[0] - center_latitude, point[1] - center_longitude))
                 # 计算角度  将距离和角度放入数组中
                 # 立体三边   斜边        纬度距离  经度距离,高度,角度
-                result.append((round(euclidian_distance * 100, 8), round(distance * 100, 8), round(ns * 100, 8),
-                               round(we * 100, 8), angle))
+                result.append((round(euclidian_distance * 100, 8), round(distance * 100, 8), round(ns * 100, 8), round(we * 100, 8), angle))
         x = 0
         av = sum(i[0] for i in enu) / len(enu)
         # print(av)
@@ -428,15 +421,19 @@ class in_precision_Thread(QThread):
         # plt.plot(list(i[0]for i in points),list(i[1]for i in points))
         # plt.show()
 
-        return os.path.split(file)[-1], result, enu, {
-            'stds': list(np.std(np.array(enu), axis=0)),
-            'rmss': [math.sqrt(sum(i[0] ** 2 for i in enu) / len(enu)),
-                     math.sqrt(sum(i[1] ** 2 for i in enu) / len(enu)),
-                     math.sqrt(sum(i[2] ** 2 for i in enu) / len(enu)),
-                     math.sqrt(sum(i ** 2 for i in tds) / len(tds)),
-                     ]
-            # 'hmin':np.std(list(i[2]for i in enu)),
-        }, dts, status, tds
+        return (
+            os.path.split(file)[-1],
+            result,
+            enu,
+            {
+                'stds': list(np.std(np.array(enu), axis=0)),
+                'rmss': [math.sqrt(sum(i[0] ** 2 for i in enu) / len(enu)), math.sqrt(sum(i[1] ** 2 for i in enu) / len(enu)), math.sqrt(sum(i[2] ** 2 for i in enu) / len(enu)), math.sqrt(sum(i**2 for i in tds) / len(tds))],
+                # 'hmin':np.std(list(i[2]for i in enu)),
+            },
+            dts,
+            status,
+            tds,
+        )
 
 
 class Precision_Thread(QThread):
@@ -507,14 +504,13 @@ class Precision_Thread(QThread):
 
                 distance = geopy.distance.geodesic(point, (center_latitude, center_longitude)).meters
                 tds.append(distance)
-                euclidian_distance = math.sqrt(distance ** 2 + (hv - h) ** 2)
+                euclidian_distance = math.sqrt(distance**2 + (hv - h) ** 2)
                 ns = geopy.distance.geodesic(point, (center_latitude, point[1])).meters
                 we = geopy.distance.geodesic(point, (point[0], center_longitude)).meters
                 angle = math.degrees(math.atan2(point[0] - center_latitude, point[1] - center_longitude))
                 # 计算角度  将距离和角度放入数组中
                 # 立体三边   斜边        纬度距离  经度距离,高度,角度
-                result.append((round(euclidian_distance * 100, 8), round(distance * 100, 8), round(ns * 100, 8),
-                               round(we * 100, 8), angle))
+                result.append((round(euclidian_distance * 100, 8), round(distance * 100, 8), round(ns * 100, 8), round(we * 100, 8), angle))
         x = 0
         av = sum(i[0] for i in enu) / len(enu)
         # print(av)
@@ -527,15 +523,19 @@ class Precision_Thread(QThread):
         # plt.plot(list(i[0]for i in points),list(i[1]for i in points))
         # plt.show()
 
-        return os.path.split(file)[-1], result, enu, {
-            'stds': list(np.std(np.array(enu), axis=0)),
-            'rmss': [math.sqrt(sum(i[0] ** 2 for i in enu) / len(enu)),
-                     math.sqrt(sum(i[1] ** 2 for i in enu) / len(enu)),
-                     math.sqrt(sum(i[2] ** 2 for i in enu) / len(enu)),
-                     math.sqrt(sum(i ** 2 for i in tds) / len(tds)),
-                     ]
-            # 'hmin':np.std(list(i[2]for i in enu)),
-        }, dts, status, tds
+        return (
+            os.path.split(file)[-1],
+            result,
+            enu,
+            {
+                'stds': list(np.std(np.array(enu), axis=0)),
+                'rmss': [math.sqrt(sum(i[0] ** 2 for i in enu) / len(enu)), math.sqrt(sum(i[1] ** 2 for i in enu) / len(enu)), math.sqrt(sum(i[2] ** 2 for i in enu) / len(enu)), math.sqrt(sum(i**2 for i in tds) / len(tds))],
+                # 'hmin':np.std(list(i[2]for i in enu)),
+            },
+            dts,
+            status,
+            tds,
+        )
 
 
 class orientation_precision_Thread(QThread):
@@ -553,7 +553,7 @@ class orientation_precision_Thread(QThread):
         pool = ThreadPoolExecutor(8)
         work = list()
         for item in self.data:
-            x = pool.submit(self.orientation_precision_work, item, )
+            x = pool.submit(self.orientation_precision_work, item)
             task.append(x)
         pool.shutdown()
         for x in task:
@@ -593,8 +593,7 @@ class orientation_precision_Thread(QThread):
                         points.append((lat, lng))
                         hs.append(float(h))
                         dts.append(line[1])
-                        dtd.append(datetime.timedelta(hours=int(line[1][:2]), minutes=int(line[1][2:4]),
-                                                      seconds=int(line[1][4:6])))
+                        dtd.append(datetime.timedelta(hours=int(line[1][:2]), minutes=int(line[1][2:4]), seconds=int(line[1][4:6])))
                         status.append(int(line[6]))
         xyz = [[], [], []]
         gvs = [[], [], []]
@@ -642,29 +641,77 @@ class thinning_Thread(QThread):
         dp = {}
         if self.config['time_check']:
             dot = str(self.config['time'])
+
+        # 获取源频率和目标频率
+        source_freq = self.config.get('source_freq', self.config['freq'])
+        target_freq = self.config['freq']
+
         for fil in self.files:
-            with open(fil, 'rb') as f, open(fil.rsplit('.', 1)[0] + f'-{self.config["freq"]}HZ-{dot}-抽稀数据.txt', 'wb') as wf:
+            with open(fil, 'rb') as f, open(fil.rsplit('.', 1)[0] + f'-{target_freq}HZ-{dot}-抽稀数据.txt', 'wb') as wf:
                 for line in f:
-                    if line.split(b',')[1] != b'':
-                        dt = line.split(b',')[1]
-                        dt = dt.decode()
-                        if float(dt) > 0:
+                    # 只处理指定的语句类型：GGA, RMC, DRATT
+                    if not (b'GGA,' in line or b'RMC,' in line or b'DRATT,' in line):
+                        continue
+
+                    parts = line.split(b',')
+                    # 检查行是否有足够的字段
+                    if len(parts) < 2:
+                        continue
+
+                    # 尝试提取时间字段（可能在不同位置）
+                    dt = None
+                    tt = None
+
+                    # 大多数NMEA语句时间在第1个字段（GGA, RMC, GLL等）
+                    if parts[1] != b'':
+                        try:
+                            dt_temp = parts[1].decode()
+                            if float(dt_temp) > 0:
+                                dt = dt_temp
+                        except:
+                            pass
+
+                    # 如果提取到有效时间
+                    if dt:
+                        try:
                             k, tt = dt.split('.')
                             if dp.get(k) is None:
                                 for kk, vv in dp.items():
-                                    hz = self.config['freq']
                                     if self.config['time_check']:
+                                        # 抽稀时间逻辑：dot存储的是点的索引（如"7"表示第7个点）
+                                        # 源数据10HZ，选择7 = 第7个点 = 7 * 100ms = 700ms
+                                        point_index = int(dot)  # 点索引：1,2,3...10
+                                        source_interval = 1000 // source_freq  # 源频率每个点的间隔ms
+                                        target_ms = point_index * source_interval  # 目标毫秒数
+
                                         for ii, xt in vv:
-                                            if xt.startswith(dot):
-                                                wf.write(ii)
+                                            try:
+                                                ms = int(float('0.' + xt) * 1000)
+                                                # 检查这个点是否在目标时间点附近（允许±50%源频率精度的误差）
+                                                tolerance = source_interval // 2
+                                                if abs(ms - target_ms) <= tolerance:
+                                                    wf.write(ii)
+                                                    break  # 找到最接近的点后跳出
+                                            except:
+                                                pass
                                     else:
-                                        en = 1000 // int(hz)
+                                        # 不指定时间，按目标频率均匀抽稀
+                                        en = 1000 // int(target_freq)
+                                        source_interval = 1000 // source_freq
                                         for ii, xt in vv:
-                                            if int(float('0.' + xt) * 1000) % en == 0:
-                                                wf.write(ii)
+                                            try:
+                                                ms = int(float('0.' + xt) * 1000)
+                                                # 找到最接近目标频率点的数据
+                                                if ms % en < source_interval:
+                                                    wf.write(ii)
+                                            except:
+                                                pass
                                 dp.clear()
                                 dp[k] = []
                             dp[k].append((line, tt))
+                        except (ValueError, UnicodeDecodeError, IndexError):
+                            # 跳过无法解析的行
+                            continue
 
             self.result_ready.emit({'fil': fil, 'dst': fil + f'-{dot}-{self.config["freq"]}'})
 
@@ -696,10 +743,8 @@ def get_center_point(points):
     # 计算所有点的距离中心点的向量
     distances = [geopy.distance.geodesic(point, (0, 0)).km for point in points]
     # 计算平均经纬度
-    center_longitude = sum([longitude for longitude, distance in zip((la[1] for la in points), distances) if
-                            distance == min(distances)]) / len(points)
-    center_latitude = sum([latitude for latitude, distance in zip((la[0] for la in points), distances) if
-                           distance == min(distances)]) / len(points)
+    center_longitude = sum([longitude for longitude, distance in zip((la[1] for la in points), distances) if distance == min(distances)]) / len(points)
+    center_latitude = sum([latitude for latitude, distance in zip((la[0] for la in points), distances) if distance == min(distances)]) / len(points)
     return center_longitude, center_latitude
 
 
@@ -759,9 +804,7 @@ class TransLate:
                     x = float(line[0])
                     line[0] = str(x if x >= 0 else x + 604800)
                     intenger = int(line[0].split('.')[0])
-                    line[nof['time']] = ''.join(
-                        ['%02d' % (intenger % (24 * 3600) // 3600), '%02d' % (intenger % (24 * 3600) % 3600 // 60),
-                         '%02d' % (intenger % (24 * 3600) % 3600 % 60), '.', line[0].split('.')[-1]])
+                    line[nof['time']] = ''.join(['%02d' % (intenger % (24 * 3600) // 3600), '%02d' % (intenger % (24 * 3600) % 3600 // 60), '%02d' % (intenger % (24 * 3600) % 3600 % 60), '.', line[0].split('.')[-1]])
                     try:
 
                         line[nof['longitude']] = sd_to_dm(line[nof['longitude']])
@@ -783,9 +826,7 @@ class TransLate:
                         haserror = 1
 
                     try:
-                        line[nof['longitudinalvelocity']] = "%.3f" % (sqrt(
-                            pow(float(line[nof['longitudinalvelocity']]), 2) + pow(float(line[nof['lateralvelocity']]),
-                                                                                   2)) / (1.852 / 3.6))
+                        line[nof['longitudinalvelocity']] = "%.3f" % (sqrt(pow(float(line[nof['longitudinalvelocity']]), 2) + pow(float(line[nof['lateralvelocity']]), 2)) / (1.852 / 3.6))
                     except ValueError as e:
                         line[nof['longitudinalvelocity']] = -999
                         haserror = 1
@@ -798,15 +839,12 @@ class TransLate:
                     # print(line)
                     kwargs = {k: line[v] for k, v in nof.items()}
                     # print(kwargs)
-                    gga = (
-                        'GNGGA,{time},{latitude},N,{longitude},E,4,13,0.76,{altitude},M,0.010,M,1,0004' if haserror == 1 else 'GNGGA,{time},{latitude},N,{longitude},E,4,13,0.76,{altitude},M,0.010,M,0,0004').format(
-                        **kwargs)
+                    gga = ('GNGGA,{time},{latitude},N,{longitude},E,4,13,0.76,{altitude},M,0.010,M,1,0004' if haserror == 1 else 'GNGGA,{time},{latitude},N,{longitude},E,4,13,0.76,{altitude},M,0.010,M,0,0004').format(**kwargs)
                     # gga='GNGGA,{0},{1},N,{2},E,4,13,0.76,{3},M,0.010,M,1,0004'.format(*line)
                     gga = '$' + gga + '*' + str(hex(reduce(operator.xor, map(ord, gga), 0)))[2:4].upper() + '\n'
                     wf.write(gga)
                     # print(gga)
-                    rmc = 'GNRMC,{time},A,{latitude},N,{longitude},E,{longitudinalvelocity},{heading},{date},,,E,C'.format(
-                        **kwargs, date=date)
+                    rmc = 'GNRMC,{time},A,{latitude},N,{longitude},E,{longitudinalvelocity},{heading},{date},,,E,C'.format(**kwargs, date=date)
                     rmc = '$' + rmc + '*' + str(hex(reduce(operator.xor, map(ord, rmc), 0)))[2:4].upper() + '\n'
                     wf.write(rmc)
                 except (TypeError, ValueError, IndexError) as e:
@@ -828,7 +866,7 @@ class LockTimeReleaseThread(QThread):
         pool = ThreadPoolExecutor(8)
         work = list()
         for item in self.data:
-            x = pool.submit(self.find_lock_and_reset_rule, item, )
+            x = pool.submit(self.find_lock_and_reset_rule, item)
             task.append(x)
         pool.shutdown()
         for x in task:
@@ -902,12 +940,8 @@ class LockTimeReleaseThread(QThread):
                                         # print(line)
                                         break
                             if left:
-                                x = datetime.timedelta(hours=int(x[:2]), minutes=int(x[2:4]),
-                                                       seconds=int(x[4:6]),
-                                                       milliseconds=int(x[-2:])).total_seconds()
-                                y = datetime.timedelta(hours=int(left[1][:2]), minutes=int(left[1][2:4]),
-                                                       seconds=int(left[1][4:6]),
-                                                       milliseconds=int(left[1][-2:])).total_seconds()
+                                x = datetime.timedelta(hours=int(x[:2]), minutes=int(x[2:4]), seconds=int(x[4:6]), milliseconds=int(x[-2:])).total_seconds()
+                                y = datetime.timedelta(hours=int(left[1][:2]), minutes=int(left[1][2:4]), seconds=int(left[1][4:6]), milliseconds=int(left[1][-2:])).total_seconds()
                                 if y - x < self.locktime:
                                     left = None
 
@@ -946,7 +980,7 @@ class RpointThread(QThread):
         self.kwargs = kwargs
 
     def run(self):
-        files = [self.kwargs.get('leftfile'), self.kwargs.get('rightfile'), ]
+        files = [self.kwargs.get('leftfile'), self.kwargs.get('rightfile')]
         top_path = os.path.dirname(os.path.abspath(__file__))
         top_path = os.path.join(os.path.split(top_path)[0], 'report')
         CalculationThread(files, read_data2serise, top_path, self.kwargs.get("left_time"), self.kwargs.get("right_time")).run()
@@ -970,11 +1004,7 @@ if __name__ == '__main__':
     #     {'time': [0, 100000000], 'type': ['GGA', 'RMC']},
     #     'H:/sttsimple/20230913_F9P-六分生产-GNSS2-8005_105.NMEA-GGA.txt'
     # )
-    d = [
-        r'H:/tmp/merge\\20231205_F9P-六分生产-GNSS2-8005_105.NMEA',
-        r'H:/tmp/merge\\20231206_F9P-六分生产-GNSS2-8005_105.NMEA',
-        r'H:/tmp/merge\\20231207_F9P-六分生产-GNSS2-8005_105.NMEA',
-        r'H:/tmp/merge\\20231205_F9P-六分生产-GNSS2-8005_105.NMEA']
+    d = [r'H:/tmp/merge\\20231205_F9P-六分生产-GNSS2-8005_105.NMEA', r'H:/tmp/merge\\20231206_F9P-六分生产-GNSS2-8005_105.NMEA', r'H:/tmp/merge\\20231207_F9P-六分生产-GNSS2-8005_105.NMEA', r'H:/tmp/merge\\20231205_F9P-六分生产-GNSS2-8005_105.NMEA']
     # m=MergeThread([
     #     r'H:/tmp/merge\\20231205_F9P-六分生产-GNSS2-8005_105.NMEA',
     #     r'H:/tmp/merge\\20231206_F9P-六分生产-GNSS2-8005_105.NMEA',

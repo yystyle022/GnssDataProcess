@@ -1208,19 +1208,6 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             wig.gl = gl
             tool = QGroupBox(wig)
             tool_layout = QHBoxLayout(tool)
-            views = QStandardItemModel()
-            listview = QListView()
-            listview.setModel(views)
-            listview.setContextMenuPolicy(Qt.CustomContextMenu)
-
-            def on_context_menu(pos):
-                menu = QMenu()
-                ac = QAction("删除")
-                ac.triggered.connect(lambda: views.removeRow(listview.indexAt(pos).row()))
-                menu.addAction(ac)
-                menu.exec_(listview.mapToGlobal(pos))
-
-            listview.customContextMenuRequested.connect(on_context_menu)
 
             selected = QWidget(wig)
             tool_layout.addWidget(selected)
@@ -1229,16 +1216,30 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             ql.setText("选择文件")
             selected_layout.addWidget(ql, 0, 0)
 
-            btn = QPushButton(wig)
-            btn.setText("选择")
+            # 使用 MQLineEdit
+            dline = MQLineEdit(wig)
+            dline.setPlaceholderText("双击选择NMEA文件")
+            selected_layout.addWidget(dline, 0, 1)
 
-            wig.selected_dilog = FileBrowserWindow()
-            wig.selected_dilog.setWindowTitle("选择NMEA文件")
-
-            selected_layout.addWidget(btn, 0, 1)
+            # 源数据频率
             ql = QLabel(wig)
-            ql.setText("抽稀频率")
+            ql.setText("源数据频率")
             selected_layout.addWidget(ql, 1, 0)
+            source_freq = QComboBox(wig)
+            source_freq.addItem("1hz", 1)
+            source_freq.addItem("2hz", 2)
+            source_freq.addItem("5hz", 5)
+            source_freq.addItem("10hz", 10)
+            source_freq.addItem("20hz", 20)
+            source_freq.addItem("25hz", 25)
+            source_freq.addItem("50hz", 50)
+            source_freq.addItem("100hz", 100)
+            selected_layout.addWidget(source_freq, 1, 1)
+
+            # 结果数据频率
+            ql = QLabel(wig)
+            ql.setText("结果数据频率")
+            selected_layout.addWidget(ql, 2, 0)
             n1 = QComboBox(wig)
             n1.addItem("1hz", 1)
             n1.addItem("2hz", 2)
@@ -1248,48 +1249,23 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
             n1.addItem("25hz", 25)
             n1.addItem("50hz", 50)
             n1.addItem("100hz", 100)
-            selected_layout.addWidget(n1, 1, 1)
-            qc1 = QCheckBox("抽稀时间")
-            lqe = QComboBox(wig)
-            for i in range(1, 100):
-                lqe.addItem("%02d" % i, "%02d" % i)
+            selected_layout.addWidget(n1, 2, 1)
 
-            selected_layout.addWidget(qc1, 2, 0)
-            selected_layout.addWidget(lqe, 2, 1)
+            qc2 = QPushButton("开始抽稀", wig)
+            selected_layout.addWidget(qc2, 3, 0, 1, 2)
 
-            qc2 = QPushButton("开始", wig)
-            selected_layout.addWidget(qc2, 3, 0)
-            tool_layout.addWidget(listview)
             gl.addWidget(tool)
 
-            # 这个里边添加一个左右结构的框
-            # tool_layout.addWidget()
-            # 文件选择
-            wig.selected_dilog = FileBrowserWindow()
-            wig.selected_dilog.setWindowTitle("选择NMEA文件")
-
+            # 创建数据表
             tablev = QTableView()
             model = QStandardItemModel()
             columns = ["文件路径", "文件大小", "配置", "转换状态", "转换后路径"]
             model.setHorizontalHeaderLabels(columns)
-            # wig.tablev.setModel(wig.model)
             tablev.setModel(model)
+            # 获取表头并设置自动拉伸
+            header = tablev.horizontalHeader()
+            header.setSectionResizeMode(QHeaderView.Stretch)
             gl.addWidget(tablev, 2)
-            btn.clicked.connect(wig.selected_dilog.show)
-
-            def add_route_file(paths):
-                views.clear()
-                # rc = wig.model.rowCount()
-                for p in paths:
-                    if os.path.isfile(p):
-                        views.appendRow(QStandardItem(p))
-                    else:
-                        for p, _, nps in os.walk(p):
-                            for fp in nps:
-                                fp = os.path.join(p, fp)
-                                views.appendRow(QStandardItem(fp))
-
-            wig.selected_dilog.path.connect(add_route_file)
 
             def update_statu(fil):
                 for r in range(model.rowCount()):
@@ -1298,16 +1274,31 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                         model.setItem(r, 4, QStandardItem(fil["dst"]))
 
             def on_click():
-                count = views.rowCount()
-                files = [views.item(item).text() for item in range(count)]
-                config = {"freq": n1.currentData(), "time": lqe.currentData(), "time_check": qc1.isChecked()}
+                file_path = dline.text()
+                if not file_path:
+                    QMessageBox.warning(wig, "警告", "请先选择文件")
+                    return
+                if not os.path.exists(file_path):
+                    QMessageBox.warning(wig, "警告", "文件不存在")
+                    return
+
+                src_freq = source_freq.currentData()
+                target_freq = n1.currentData()
+
+                # 验证源频率必须大于等于目标频率
+                if src_freq < target_freq:
+                    QMessageBox.warning(wig, "警告", f"源数据频率({src_freq}HZ)不能小于结果数据频率({target_freq}HZ)")
+                    return
+
+                config = {"source_freq": src_freq, "freq": target_freq, "time_check": False}
                 xc = model.rowCount()
-                for xi, fil in enumerate(files):
-                    model.setItem(xc + xi, 0, QStandardItem(fil))
-                    model.setItem(xc + xi, 1, QStandardItem(f"{round(os.path.getsize(fil) / 1024, 2)} KB"))
-                    model.setItem(xc + xi, 1, QStandardItem(str(config)))
-                    model.setItem(xc + xi, 1, QStandardItem(str(config)))
-                wig.tk = thinning_Thread(files, config)
+                model.setItem(xc, 0, QStandardItem(file_path))
+                model.setItem(xc, 1, QStandardItem(f"{round(os.path.getsize(file_path) / 1024, 2)} KB"))
+                model.setItem(xc, 2, QStandardItem(f"{source_freq.currentText()}->{n1.currentText()}"))
+                model.setItem(xc, 3, QStandardItem("处理中..."))
+                model.setItem(xc, 4, QStandardItem(""))
+
+                wig.tk = thinning_Thread([file_path], config)
                 wig.tk.result_ready.connect(update_statu)
                 wig.tk.start()
 
