@@ -912,14 +912,9 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                     du = int(float(value) / 100)  # 度
                     fen = int(float(value) - du * 100)  # 分
                     miao = (float(float(value) - du * 100) - fen) * 60  # 秒
-                    if fen < 10 and miao < 10:
-                        du_fen_miao = f"{du}°0{fen}′0{miao:.6f}″"
-                    elif fen < 10 and miao > 10:
-                        du_fen_miao = f"{du}°0{fen}′{miao:.6f}″"
-                    elif fen > 10 and miao < 10:
-                        du_fen_miao = f"{du}°{fen}′0{miao:.6f}″"
-                    elif fen > 10 and miao > 10:
-                        du_fen_miao = f"{du}°{fen}′{miao:.6f}″"
+                    fen_str = f"0{fen}" if fen < 10 else f"{fen}"
+                    miao_str = f"0{miao:.6f}" if miao < 10 else f"{miao:.6f}"
+                    du_fen_miao = f"{du}°{fen_str}′{miao_str}″"
                     return du_fen_miao
                 else:
                     raise ValueError("输入的纬度或经度格式不符合要求，例如：4123.213938，小数位数无限制。")
@@ -979,14 +974,9 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                     du = int(float(value))
                     fen = int((float(value) - du) * 60)
                     miao = ((float(value) - du) * 60 - fen) * 60
-                    if fen < 10 and miao < 10:
-                        du_fen_miao = f"{du}°0{fen}′0{miao:.6f}″"
-                    elif fen < 10 and miao > 10:
-                        du_fen_miao = f"{du}°0{fen}′{miao:.6f}″"
-                    elif fen > 10 and miao < 10:
-                        du_fen_miao = f"{du}°{fen}′0{miao:.6f}″"
-                    elif fen > 10 and miao > 10:
-                        du_fen_miao = f"{du}°{fen}′{miao:.6f}″"
+                    fen_str = f"0{fen}" if fen < 10 else f"{fen}"
+                    miao_str = f"0{miao:.6f}" if miao < 10 else f"{miao:.6f}"
+                    du_fen_miao = f"{du}°{fen_str}′{miao_str}″"
                     return du_fen_miao
                 except Exception:
                     raise ValueError("请输入正确格式的经纬度数据,例: 35.192735°,小数的位数没有限制。")
@@ -2090,10 +2080,7 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
                                 document.head.appendChild(css);
                                 css.innerText = `%s`;
                                 })()
-                                """ % (
-                                i,
-                                f.read(),
-                            )
+                                """ % (i, f.read())
                             script = QWebEngineScript()
                             brower.page().runJavaScript(SCRIPT, QWebEngineScript.ApplicationWorld)
                             script.setName(i)
@@ -3881,14 +3868,12 @@ class LogicMainWindow(QMainWindow, Ui_MainWindow):
         devicepannel.checkBox.setText(tname)
         devicepannel.setObjectName(_id)
         devicepannel.setStyleSheet("#%s { border: 2px solid black; }" % _id)
-        devicepannel.setStyleSheet(
-            """QLCDNumber {
+        devicepannel.setStyleSheet("""QLCDNumber {
                                     background-color: #E5E7E9;
                                     border: 1px solid #969696;
                                     color: #2E4053;
                                     border-radius: 2px;
-                                    }"""
-        )
+                                    }""")
 
         # 任务相关的配置
         devicepannel.update_config(config)
@@ -4175,8 +4160,7 @@ class LoginWindow(QDialog):
         self.username.setPlaceholderText("用户名")
         self.username.setMinimumHeight(45)
         self.username.setFixedWidth(250)  # 设置固定宽度
-        self.username.setStyleSheet(
-            """
+        self.username.setStyleSheet("""
             QLineEdit {
                 border: 1px solid #ddd;
                 border-radius: 5px;
@@ -4186,8 +4170,7 @@ class LoginWindow(QDialog):
             QLineEdit:focus {
                 border: 1px solid #0078d4;
             }
-        """
-        )
+        """)
 
         # 密码输入框
         self.password = QLineEdit()
@@ -4201,8 +4184,7 @@ class LoginWindow(QDialog):
         login_btn = QPushButton("登 录")
         login_btn.setMinimumHeight(45)
         login_btn.setFixedWidth(250)  # 设置固定宽度
-        login_btn.setStyleSheet(
-            """
+        login_btn.setStyleSheet("""
             QPushButton {
                 background-color: #666666;  /* 修改为灰色 */
                 color: white;
@@ -4217,8 +4199,7 @@ class LoginWindow(QDialog):
             QPushButton:pressed {
                 background-color: #555555;  /* 按下时稍微暗一点的灰色 */
             }
-        """
-        )
+        """)
         login_btn.clicked.connect(self.check_login)
 
         # 将所有组件添加到表单布局
@@ -4237,13 +4218,11 @@ class LoginWindow(QDialog):
         self.setLayout(main_layout)
 
         # 设置窗口样式
-        self.setStyleSheet(
-            """
+        self.setStyleSheet("""
             QDialog {
                 background-color: #f5f5f5;
             }
-        """
-        )
+        """)
 
     def check_login(self):
         username = self.username.text().strip()

@@ -131,7 +131,7 @@ class ConvertThread(QThread):
         fix_quality_line = columns.get('定位状态') - 1
         hdop_line = columns.get('Hdop') - 1
         alt_error_line = columns.get('高程异常') - 1
-        heading_line = columns.get('航向', ) - 1
+        heading_line = columns.get('航向') - 1
 
         try:
             date = datetime.datetime.strptime(self.config['date'], "%Y-%m-%d")
@@ -254,16 +254,19 @@ class ConvertThread(QThread):
             # 源文件是float格式
             if self.config['souce'] == 'float':
                 df = AnalysisReport.analyze_float_file(self.config['sfile'], date)
-                df = df.with_columns(pl.col('gpstime').map_elements(lambda x: convert_gpstime(x) if x is not None else None, skip_nulls=False).alias('time'),
-                                     pl.col('dt').map_elements(lambda x: x.strftime('%d%m%y') if x is not None else None, skip_nulls=False).alias('date'),
-                                     pl.col('spd').map_elements(lambda x: float(x) * 3.6 / 1.852 if x is not None else None, skip_nulls=False).alias('jie_spd'),
-                                     pl.col('spd').alias('ms_spd'))
+                df = df.with_columns(
+                    pl.col('gpstime').map_elements(lambda x: convert_gpstime(x) if x is not None else None, skip_nulls=False).alias('time'),
+                    pl.col('dt').map_elements(lambda x: x.strftime('%d%m%y') if x is not None else None, skip_nulls=False).alias('date'),
+                    pl.col('spd').map_elements(lambda x: float(x) * 3.6 / 1.852 if x is not None else None, skip_nulls=False).alias('jie_spd'),
+                    pl.col('spd').alias('ms_spd'),
+                )
                 # 转化二进制列为普通列
                 for col_name in df.columns:
                     dtype = df[col_name].dtype
                     if dtype == pl.Binary:
                         # 先将二进制转换为字符串，然后转换为浮点数
                         df = df.with_columns(pl.col(col_name).cast(float).alias(col_name))
+
                 for row in df.iter_rows(named=True):
                     points.append(dict(row))
 
@@ -272,10 +275,7 @@ class ConvertThread(QThread):
                 args = (self.config['sfile'], date)
                 # 计算数据生成ploars表格
                 df = AnalysisReport.analyze_nmea_file(args)
-                df = df.with_columns(pl.col('dt').map_elements(utc_time_to_gps_time).alias('gps_time'),
-                                     pl.col('dt').map_elements(lambda x: x.strftime('%d%m%y')).alias('date'),
-                                     ((pl.col("spd").cast(pl.Float64) * 3.6) / 1.852).alias('jie_spd'),
-                                     pl.col('spd').alias('ms_spd'))
+                df = df.with_columns(pl.col('dt').map_elements(utc_time_to_gps_time).alias('gps_time'), pl.col('dt').map_elements(lambda x: x.strftime('%d%m%y')).alias('date'), ((pl.col("spd").cast(pl.Float64) * 3.6) / 1.852).alias('jie_spd'), pl.col('spd').alias('ms_spd'))
                 for row in df.iter_rows(named=True):
                     points.append(dict(row))
 
@@ -283,11 +283,9 @@ class ConvertThread(QThread):
             elif self.config['souce'] == 'xlx':
                 # 计算数据生成ploars表格
                 df = AnalysisReport.analyze_xlx_file(self.config['sfile'], date)
-                df = df.with_columns(pl.col('gpstime').map_elements(convert_gpstime).alias('time'),
-                                     pl.col('dt').map_elements(lambda x: x.strftime('%d%m%y')).alias('date'),
-                                     ((pl.col("spd").cast(pl.Float64) * 3.6) / 1.852).alias('jie_spd'),
-                                     pl.col('spd').alias('ms_spd'),
-                                     pl.col('gpstime').alias('gps_time'))
+                df = df.with_columns(
+                    pl.col('gpstime').map_elements(convert_gpstime).alias('time'), pl.col('dt').map_elements(lambda x: x.strftime('%d%m%y')).alias('date'), ((pl.col("spd").cast(pl.Float64) * 3.6) / 1.852).alias('jie_spd'), pl.col('spd').alias('ms_spd'), pl.col('gpstime').alias('gps_time')
+                )
                 for row in df.iter_rows(named=True):
                     points.append(dict(row))
 
@@ -298,31 +296,22 @@ class ConvertThread(QThread):
                 ei_2_df = AnalysisReport.analyze_ei_log_file(self.config['sfile'], date)['ei_2']
                 ei_12_df = AnalysisReport.analyze_ei_log_file(self.config['sfile'], date)['ei_12']
                 if not ei_1_df.is_empty():
-                    ei_1_df = ei_1_df.with_columns(pl.col('gps_time').map_elements(convert_gpstime).alias('time'),
-                                                   pl.col('dt').map_elements(lambda x: x.strftime('%d%m%y')).alias('date'),
-                                                   ((pl.col("spd").cast(pl.Float64) * 3.6) / 1.852).alias('jie_spd'),
-                                                   pl.col('spd').alias('ms_spd'))
+                    ei_1_df = ei_1_df.with_columns(pl.col('gps_time').map_elements(convert_gpstime).alias('time'), pl.col('dt').map_elements(lambda x: x.strftime('%d%m%y')).alias('date'), ((pl.col("spd").cast(pl.Float64) * 3.6) / 1.852).alias('jie_spd'), pl.col('spd').alias('ms_spd'))
                     for row in ei_1_df.iter_rows(named=True):
                         ei_1_points.append(dict(row))
 
                 if not ei_2_df.is_empty():
-                    ei_2_df = ei_2_df.with_columns(pl.col('gps_time').map_elements(convert_gpstime).alias('time'),
-                                                   pl.col('dt').map_elements(lambda x: x.strftime('%d%m%y')).alias('date'),
-                                                   ((pl.col("spd").cast(pl.Float64) * 3.6) / 1.852).alias('jie_spd'),
-                                                   pl.col('spd').alias('ms_spd'))
+                    ei_2_df = ei_2_df.with_columns(pl.col('gps_time').map_elements(convert_gpstime).alias('time'), pl.col('dt').map_elements(lambda x: x.strftime('%d%m%y')).alias('date'), ((pl.col("spd").cast(pl.Float64) * 3.6) / 1.852).alias('jie_spd'), pl.col('spd').alias('ms_spd'))
                     for row in ei_2_df.iter_rows(named=True):
                         ei_2_points.append(dict(row))
 
                 if not ei_12_df.is_empty():
-                    ei_12_df = ei_12_df.with_columns(pl.col('gps_time').map_elements(convert_gpstime).alias('time'),
-                                                     pl.col('dt').map_elements(lambda x: x.strftime('%d%m%y')).alias('date'),
-                                                     ((pl.col("spd").cast(pl.Float64) * 3.6) / 1.852).alias('jie_spd'),
-                                                     pl.col('spd').alias('ms_spd'))
+                    ei_12_df = ei_12_df.with_columns(pl.col('gps_time').map_elements(convert_gpstime).alias('time'), pl.col('dt').map_elements(lambda x: x.strftime('%d%m%y')).alias('date'), ((pl.col("spd").cast(pl.Float64) * 3.6) / 1.852).alias('jie_spd'), pl.col('spd').alias('ms_spd'))
 
                     for row in ei_12_df.iter_rows(named=True):
                         ei_12_points.append(dict(row))
 
-                points = {'ei_1':ei_1_points, 'ei_2':ei_2_points, 'ei_12':ei_12_points}
+                points = {'ei_1': ei_1_points, 'ei_2': ei_2_points, 'ei_12': ei_12_points}
 
             elif self.config['souce'] == 'lntlath':
                 with open(self.config['sfile'], 'rb') as f:
@@ -331,13 +320,7 @@ class ConvertThread(QThread):
                         latitude = float(line[0])
                         longitude = float(line[1])
                         altitude = float(line[2])
-                        poi = {
-                            "latitude": latitude,
-                            "latitude_direction": 'N' if latitude > 0 else 'S',
-                            "longitude": longitude,
-                            "longitude_direction": 'E' if longitude > 0 else 'W',
-                            "altitude": altitude,
-                        }
+                        poi = {"latitude": latitude, "latitude_direction": 'N' if latitude > 0 else 'S', "longitude": longitude, "longitude_direction": 'E' if longitude > 0 else 'W', "altitude": altitude}
                         points.append(poi)
 
             elif self.config['souce'] == 'latlnth':
@@ -347,13 +330,7 @@ class ConvertThread(QThread):
                         latitude = float(line[1])
                         longitude = float(line[0])
                         altitude = float(line[2])
-                        poi = {
-                            "latitude": latitude,
-                            "latitude_direction": 'N' if latitude > 0 else 'S',
-                            "longitude": longitude,
-                            "longitude_direction": 'E' if longitude > 0 else 'W',
-                            "altitude": altitude,
-                        }
+                        poi = {"latitude": latitude, "latitude_direction": 'N' if latitude > 0 else 'S', "longitude": longitude, "longitude_direction": 'E' if longitude > 0 else 'W', "altitude": altitude}
                         points.append(poi)
 
             elif self.config['souce'] == 'Cariad':

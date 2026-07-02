@@ -21,7 +21,6 @@ logging.getLogger("matplotlib.backends").setLevel(logging.WARNING)
 def main():
     """主程序入口函数"""
     freeze_support()
-    top_path = os.path.dirname(os.path.abspath(__file__))
     # 初始化化子进程及信息que
     SharedVar.init()
     app = QApplication(sys.argv)

@@ -2030,7 +2030,7 @@ class AnalysisReport(QObject):
 
         # 过滤对应的时间段
         filter_df = df.filter((pl.col("dt") >= start_time) & (pl.col("dt") < end_time))
-        if not filter_df.is_empty() and filter_df.shape[0] >= float(time_long):
+        if not filter_df.is_empty() and filter_df.shape[0] >= float(time_long) * 0.8:
             lose_lock["flag"] = flag
             lose_lock["time"] = time_long
 
@@ -2449,7 +2449,6 @@ class AnalysisReport(QObject):
                 device = device_match.group()[1:-1] if device_match else ""
                 mountp_match = re.search(mountp_pattern, os.path.split(fname)[-1], re.IGNORECASE)
                 mountp = mountp_match.group(1) + mountp_match.group(2) if mountp_match else ""
-                print("挂载点为：", mountp)
             else:
                 dic = fileds.groupdict()
                 enri = dic.get("enri", "")
@@ -5991,6 +5990,7 @@ class AnalysisReport(QObject):
         non_temporal_columns = ["spd", "cog", "pitch", "roll", "yaw", "ev", "nv", "dv"]
         # 替换数据
         mix_df = mix_df.with_columns([pl.when(pl.col(column).cast(pl.Utf8) == "None").then(None).otherwise(pl.col(column)).alias(column) for column in non_temporal_columns])
+        mix_df = mix_df.select(["time", "lat", "lon", "hei", "alt", "quality", "diffage", "numSV", "spd", "cog", "pitch", "roll", "yaw", "ev", "nv", "dv", "dt", "gpstime"])
         # mix_df.write_csv(r"C:\Users\15878\Desktop\mix_df.csv")
         return mix_df
 
@@ -6041,7 +6041,7 @@ class AnalysisReport(QObject):
                 float_df = pl.read_csv(float_data, has_header=False, new_columns=["gpstime", "lat", "lon", "alt", "ev", "nv", "dv", "pitch", "roll", "yaw", "alt2", "ggacol12", "diffage", "ggacol14", "ggacol15", "ggacol16", "ggacol17"])
             else:
                 float_pattern = re.compile(
-                    rb"\b(\d{1,6}\.\d{1,3}|\d{6}|None)\s{1,4}(\d+\.\d+|None)\s{1,4}(\d+\.\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s{1,6}(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)"
+                    rb"\b(\d{1,6}\.\d{1,3}|\d{6}|None)\s+(\d+\.\d+|None)\s+(\d+\.\d+|None)\s+(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s+(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s+(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s+(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s+(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s+(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)\s+(\d+\.\d+|-\d+\.\d+|0|-\d+|\d+|None)"
                 )
                 float_matches = float_pattern.findall(file_content)
                 if float_matches:
@@ -6605,7 +6605,6 @@ class DimensionAnalysisReport(QObject):
                     horizontal_fix = "-"
 
                 horizontal_fix_result = {"service": service, "device": device, "rows": rows, "fix_rate": fix_rate, "horizontal_fix": horizontal_fix}
-
                 distance_result.append(horizontal_fix_result)
 
         return distance_result
@@ -6773,7 +6772,6 @@ def file_to_polars_df(args):
     start_time = datetime.datetime.strptime(args["start_time"], "%Y-%m-%d %H:%M:%S")
     end_time = datetime.datetime.strptime(args["end_time"], "%Y-%m-%d %H:%M:%S")
     date = start_time.strftime("%Y-%m-%d")
-
     gga_df = None
     rmc_df = None
     gga_list = []
@@ -6937,7 +6935,6 @@ def create_convergence_time_sheet(self, wb):
 
     # 设置表格样式
     thin_border = Border(left=Side(style="thin"), right=Side(style="thin"), top=Side(style="thin"), bottom=Side(style="thin"))
-
     header_fill = PatternFill(start_color="D6EBF5", end_color="D6EBF5", fill_type="solid")
     center_alignment = Alignment(horizontal="center", vertical="center")
 
